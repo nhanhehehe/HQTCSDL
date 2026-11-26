@@ -181,6 +181,15 @@ def sql_g3_env():
                 )
                 s.execute(
                     text(
+                        "UPDATE es SET last_threshold_measurement_id = NULL "
+                        "FROM dbo.EvaluationState es "
+                        "JOIN dbo.Node n ON n.node_id = es.node_id "
+                        "JOIN dbo.Zone z ON z.zone_id = n.zone_id "
+                        f"WHERE z.farm_id IN ({fids})"
+                    )
+                )
+                s.execute(
+                    text(
                         "DELETE mv FROM dbo.MeasurementValue mv "
                         "JOIN dbo.Measurement m ON m.measurement_id = mv.measurement_id "
                         "JOIN dbo.Node n ON n.node_id = m.node_id "
@@ -233,10 +242,11 @@ def sql_g3_env():
                 text(
                     "DELETE s FROM dbo.AdminSession s "
                     "JOIN dbo.AdminAccount a ON a.admin_id = s.admin_id "
-                    "WHERE a.username LIKE 'testg3-%'"
-                )
+                    "WHERE a.username = :tag"
+                ),
+                {"tag": tag},
             )
-            s.execute(text("DELETE FROM dbo.AdminAccount WHERE username LIKE 'testg3-%'"))
+            s.execute(text("DELETE FROM dbo.AdminAccount WHERE username = :tag"), {"tag": tag})
         engine.dispose()
 
 
