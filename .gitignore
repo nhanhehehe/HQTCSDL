@@ -72,6 +72,8 @@ build/
 # Runtime queues, not source code
 **/gateway/data/queue.json
 **/node/data/queue.json
+# Web Simulator stores test workspaces and ACK2 operation history locally.
+backend/.simulator/
 
 # =========================
 # Logs / temporary files
