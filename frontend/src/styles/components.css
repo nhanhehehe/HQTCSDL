@@ -300,8 +300,9 @@
 }
 
 .topbar-title {
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 700;
+  color: var(--color-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -311,20 +312,28 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  flex: 0 1 360px;
+  flex: 0 1 380px;
   min-width: 220px;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  padding: 3px 6px 3px 12px;
 }
 
 .topbar-farm select {
   width: auto;
   flex: 1;
   min-width: 140px;
+  border-color: transparent;
+  background: transparent;
+  padding: 5px 8px;
+  font-weight: 600;
 }
 
 .topbar-farm-label {
   display: inline;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
   color: var(--color-text-muted);
   white-space: nowrap;
 }
@@ -341,6 +350,22 @@
   align-items: center;
   gap: var(--space-2);
   font-size: 0.8125rem;
+}
+
+.session-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-primary-soft);
+  border: 1px solid #b7d7c5;
+  color: var(--color-primary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 /* Page Header */
