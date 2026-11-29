@@ -7,7 +7,7 @@ import { useAuth } from '../auth/AuthProvider'
 import type { Scenario, ScenarioCheck, ScenarioStep, WorkspaceDetail } from './types'
 
 function Destination({ href, label }: { href: string; label: string }) {
-  return href.startsWith('/') ? <Link to={href}>{label}</Link>
+  return href.startsWith('/') ? <Link to={href} target="_blank" rel="noopener noreferrer">{label}</Link>
     : <a href={href} target="_blank" rel="noopener noreferrer">{label}</a>
 }
 
@@ -120,7 +120,7 @@ export function ScenarioGuide({ workspace, onChanged, onPreset }: {
   return (
     <section className="card stack" aria-label="Kịch bản kiểm thử">
       <h2>Kịch bản từng bước</h2>
-      <p className="muted">Chạy từng bước và kiểm kết quả ở màn hình liên quan. Bạn tự đánh dấu Đạt/Lỗi sau khi đối chiếu; HTTP 200 không tự đánh dấu đạt.</p>
+      <p className="muted">Chạy từng bước và kiểm kết quả ở màn hình liên quan. Liên kết đối chiếu mở tab mới để giữ queue ở tab Simulator và snapshot ở tab Báo cáo. Bạn tự đánh dấu Đạt/Lỗi sau khi đối chiếu; HTTP 200 không tự đánh dấu đạt.</p>
       {error && <StateBanner tone="err" message={error} />}
       <label>Chọn kịch bản
         <select value={scenarioId} onChange={event => setScenarioId(event.target.value)}>

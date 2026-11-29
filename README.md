@@ -149,6 +149,25 @@ npm run dev
 
 Frontend dùng Vite proxy `/api` sang Backend, không cần cấu hình URL FE riêng. Dùng **127.0.0.1**, tránh đổi sang `localhost` khi chưa chỉnh `HQ_WEB_ORIGIN`.
 
+### Web Gateway Simulator trên DB test
+
+Trang `/simulator` dành cho Admin chạy các ca ACK2, retry, ngưỡng, replay, TIMEOUT và CSV theo từng bước. Trang này chỉ mở khi Backend có `HQ_ENV=test`, `HQ_SIMULATOR_ENABLED=true` và `HQ_SIMULATOR_EXPECT_DATABASE` trùng chính xác với `SELECT DB_NAME()` trên kết nối đang chạy. Trên DB local hoặc production, giữ flag tắt. Dùng một Backend worker và đặt URL ingestion nội bộ trùng cổng Backend:
+
+```dotenv
+HQ_ENV=test
+HQ_SIMULATOR_ENABLED=true
+HQ_SIMULATOR_EXPECT_DATABASE=HQTCSDL_test_nhan
+HQ_SIMULATOR_INGESTION_BASE_URL=http://127.0.0.1:8000
+HQ_MONITORING_ENABLED=true
+HQ_DATASET_GENERATION=1
+```
+
+`HQ_DATABASE_URL` và `HQ_MIGRATION_DATABASE_URL` phải cùng trỏ tới DB test đã migrate; cấu hình trên không tự đổi DB. Sau khi đăng nhập, vào `/simulator`, kiểm tên DB, revision và worker, chọn Farm/Gateway rồi tạo workspace. Tạo Node và key tại **Thiết bị & Khóa**; ghép Node–Gateway bằng [mẫu SQL có guard](docs/development.md#mẫu-sql-có-guard-cho-provisioning-kỹ-thuật-nodegateway_id-g2-d04) trên đúng DB test. Key chỉ nhập ở ô gửi của trang, không lưu trong workspace; sau đăng xuất hoặc khởi động lại phải nhập lại.
+
+Mỗi lượt: điền bản nháp đủ năm đại lượng → xác nhận thêm queue → gửi một batch → xem HTTP và ACK2 của **từng item** → đối chiếu trên Dashboard, Dữ liệu đo, Giám sát hoặc Cảnh báo rồi tự đánh dấu Đạt/Lỗi. `STORED` và `ALREADY_EXISTS` có ý nghĩa khác nhau; HTTP 200 riêng lẻ không chứng minh toàn batch đạt. Khi response chưa rõ, tải lại operation và queue trước khi chủ động gửi lại nguyên bản. Workspace, queue, checks, mốc replay và đồng hồ được lưu dưới `backend/.simulator/workspaces/` (Git ignore), gắn với Admin, Gateway và `HQ_DATASET_GENERATION`; đổi Gateway tạo workspace khác.
+
+Hướng dẫn chi tiết từng ca, cách giữ tab Báo cáo để kiểm CSV snapshot, bước archive/restore và lệnh kiểm thử ở [docs/agent/test.md](docs/agent/test.md). CLI cũ trong [tools/README.md](tools/README.md) vẫn dùng queue riêng.
+
 ## Tạo dữ liệu demo để thử Dashboard / Report
 
 Để nghiệm thu từ tạo thiết bị đến mất ACK2, quyền nhận, dữ liệu đến trễ, cảnh báo, TIMEOUT và CSV, xem [kịch bản Gateway Simulator](tools/README.md).

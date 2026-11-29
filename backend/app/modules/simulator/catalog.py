@@ -249,6 +249,91 @@ SCENARIOS = [
             },
         ],
     },
+    {
+        "id": "report",
+        "title": "CSV theo snapshot",
+        "preparation": "Node đã có bản STORED với giờ đo VALID. Mở Báo cáo ở tab riêng "
+        "để giữ snapshot trong bộ nhớ, chọn đúng Farm ở Topbar và khoảng giờ chứa bản.",
+        "steps": [
+            {
+                "id": "snapshot",
+                "title": "Tạo báo cáo và xuất lần đầu",
+                "action": "Tạo báo cáo cho Node, ghi lại tổng số bản và thống kê năm đại lượng; "
+                "xuất CSV của snapshot đang xem.",
+                "expected": "CSV có 16 cột, năm dòng tổng hợp và cùng số liệu với kết quả web. "
+                "Số 0 hợp lệ được tính; UNKNOWN nằm ngoài tập theo giờ đo hợp lệ.",
+                "links": [{"label": "Báo cáo", "href": "/reports"}],
+            },
+            {
+                "id": "pinned_export",
+                "title": "Xuất lại snapshot cũ",
+                "action": "Giữ tab Báo cáo mở, qua tab Simulator gửi một bản mới "
+                "có seq và giờ đo trong khoảng lọc. Trở lại tab Báo cáo, "
+                "chưa bấm Tạo báo cáo lại; xuất CSV của snapshot đang xem.",
+                "expected": "Hai file CSV của cùng snapshot giống nhau. "
+                "Nếu tab Báo cáo đã tải lại, "
+                "tạo lại ca từ đầu vì token cũ không còn trong bộ nhớ trang.",
+                "links": [
+                    {"label": "Báo cáo", "href": "/reports"},
+                    {"label": "Dữ liệu đo", "href": "/measurements"},
+                ],
+            },
+            {
+                "id": "fresh_snapshot",
+                "title": "Tạo snapshot mới",
+                "action": "Bấm Tạo báo cáo lại với cùng bộ lọc, rồi xuất CSV mới.",
+                "expected": "Snapshot mới tính thêm bản STORED nếu t_node nằm trong khoảng; "
+                "đối chiếu tổng và năm đại lượng, không dựa riêng vào tên file.",
+                "links": [{"label": "Báo cáo", "href": "/reports"}],
+            },
+        ],
+    },
+    {
+        "id": "lifecycle",
+        "title": "Archive và khôi phục khu vực",
+        "preparation": "Dùng Farm/Zone fixture riêng trên DB test. Ghi lại bản STORED "
+        "và trạng thái pending; có quyền quản trị khu vực và thiết bị.",
+        "steps": [
+            {
+                "id": "disable",
+                "title": "Tắt nhận trước khi lưu trữ",
+                "action": "Tắt quyền nhận của mọi Node trong Zone và mọi Gateway thuộc Farm. "
+                "Thử lưu trữ khi còn thiết bị nhận để kiểm lỗi AREA_IN_USE, "
+                "sau đó tắt đủ và tiếp tục.",
+                "expected": "Lúc còn thiết bị nhận, UI báo AREA_IN_USE; "
+                "sau khi tắt, quyền nhận trên Thiết bị phản ánh trạng thái thực.",
+                "links": [
+                    {"label": "Thiết bị & Khóa", "href": "/devices"},
+                    {"label": "Farm & Zone", "href": "/areas"},
+                ],
+            },
+            {
+                "id": "archive",
+                "title": "Lưu trữ Zone rồi Farm",
+                "action": "Lưu trữ tất cả Zone đang hoạt động trước, rồi Farm. "
+                "Kiểm lịch sử bản cũ và queue workspace sau khi quay lại Simulator.",
+                "expected": "Zone/Farm có nhãn đã lưu trữ; bản đo cũ vẫn tra được "
+                "theo phạm vi phù hợp và pending của workspace không tự biến mất.",
+                "links": [
+                    {"label": "Farm & Zone", "href": "/areas"},
+                    {"label": "Dữ liệu đo", "href": "/measurements"},
+                ],
+            },
+            {
+                "id": "restore",
+                "title": "Khôi phục Farm trước Zone",
+                "action": "Khôi phục Farm, rồi Zone; xác nhận thiết bị vẫn tắt. "
+                "Bật nhận thủ công và thử lại bản pending với key còn hiệu lực.",
+                "expected": "Archive/restore không xóa lịch sử và không tự bật quyền nhận; "
+                "ACK2 của bản mới phụ thuộc trạng thái thiết bị hiện tại.",
+                "links": [
+                    {"label": "Farm & Zone", "href": "/areas"},
+                    {"label": "Thiết bị & Khóa", "href": "/devices"},
+                    {"label": "Dữ liệu đo", "href": "/measurements"},
+                ],
+            },
+        ],
+    },
 ]
 
 STEP_IDS = {(scenario["id"], step["id"]) for scenario in SCENARIOS for step in scenario["steps"]}
