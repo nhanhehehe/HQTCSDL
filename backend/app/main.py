@@ -39,6 +39,8 @@ from app.modules.monitoring_config.router import router as monitoring_config_rou
 from app.modules.monitoring_config.service import MonitoringConfigService
 from app.modules.reports.router import router as reports_router
 from app.modules.reports.service import ReportService
+from app.modules.simulator.router import router as simulator_router
+from app.modules.simulator.service import SimulatorService
 
 logger = logging.getLogger("uvicorn.error.hqtcsdl")
 
@@ -71,6 +73,7 @@ def create_app(settings: Settings | None = None, frontend_dir: Path | None = Non
     app.state.monitoring_config = MonitoringConfigService(database, settings)
     app.state.alerts = AlertsService(database, settings)
     app.state.reports = ReportService(database, settings)
+    app.state.simulator = SimulatorService(database, settings, worker)
     app.add_exception_handler(WebError, web_error)
     app.add_exception_handler(IngestionError, ingestion_error)
     app.add_exception_handler(StarletteHTTPException, http_error)
@@ -147,6 +150,7 @@ def create_app(settings: Settings | None = None, frontend_dir: Path | None = Non
     app.include_router(monitoring_config_router)
     app.include_router(alerts_router)
     app.include_router(reports_router)
+    app.include_router(simulator_router)
 
     @app.api_route(
         "/{path:path}",

@@ -1,0 +1,696 @@
+/* Web Gateway Simulator — Two-Column Demo Cockpit Layout */
+
+.sim-page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+/* Deep Pine Telemetry Hero Banner */
+.sim-hero {
+  background: linear-gradient(135deg, #0f241c 0%, #194533 65%, #1f5c3f 100%);
+  color: #ffffff;
+  border-radius: var(--radius-md);
+  padding: var(--space-5) var(--space-6);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.sim-hero-text {
+  display: grid;
+  gap: 6px;
+}
+
+.sim-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6ee7b7;
+}
+
+.sim-hero-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
+}
+
+.sim-hero h1 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 1.55rem;
+}
+
+.sim-hero p {
+  margin: 0;
+  color: #cbe2d6;
+  font-size: 0.875rem;
+}
+
+.sim-cap-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.sim-hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #f0faf5;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+.sim-hero-pill-ok {
+  background: rgba(52, 211, 153, 0.18);
+  border-color: rgba(52, 211, 153, 0.36);
+  color: #a7f3d0;
+}
+
+.sim-hero-pill-warn {
+  background: rgba(251, 191, 36, 0.18);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #fde68a;
+}
+
+.sim-hero-pill-err {
+  background: rgba(248, 113, 113, 0.2);
+  border-color: rgba(248, 113, 113, 0.42);
+  color: #fecaca;
+}
+
+.sim-command-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+}
+
+.sim-command-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr)) auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.sim-create-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto;
+  gap: var(--space-3);
+  align-items: end;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.sim-workspace-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+.sim-kpi-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+}
+
+.sim-kpi-tiles {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.sim-kpi-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: 7px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-primary);
+  background: var(--color-surface-subtle);
+}
+
+.sim-kpi-chip-pending {
+  border-left-color: var(--metric-light);
+}
+
+.sim-kpi-chip-quarantine {
+  border-left-color: var(--color-err-fg);
+}
+
+.sim-kpi-chip-released {
+  border-left-color: var(--metric-soil);
+}
+
+.sim-kpi-chip-checks {
+  border-left-color: var(--metric-press);
+}
+
+.sim-kpi-chip-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.sim-kpi-chip-val {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.sim-quick-links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.sim-link-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.sim-link-pill:hover {
+  background: var(--color-primary-soft);
+  border-color: #b7d3c2;
+}
+
+/* Two-Column Cockpit */
+.sim-cockpit {
+  display: grid;
+  grid-template-columns: minmax(340px, 42%) minmax(0, 58%);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.sim-rail {
+  display: grid;
+  gap: var(--space-4);
+  position: sticky;
+  top: calc(var(--topbar-height) + var(--space-4));
+}
+
+.sim-workbench {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Scenario Stepper */
+.sim-prep-box {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.sim-step-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sim-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: normal;
+  text-align: left;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.sim-step-pill:hover:not(:disabled) {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.sim-step-pill.active {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.sim-step-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--color-neutral-fg);
+}
+
+.sim-step-dot-PASS { background: var(--color-ok-fg); }
+.sim-step-dot-FAIL { background: var(--color-err-fg); }
+.sim-step-dot-NOT_RUN { background: #94a3b8; }
+
+.sim-active-step {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.sim-step-section {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.sim-step-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.sim-eval-group {
+  display: inline-flex;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  width: fit-content;
+}
+
+.sim-eval-btn {
+  border: none;
+  border-right: 1px solid var(--color-border);
+  border-radius: 0;
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  padding: 6px 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.sim-eval-btn:last-child {
+  border-right: none;
+}
+
+.sim-eval-btn:hover:not(:disabled) {
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+}
+
+.sim-eval-btn.selected-NOT_RUN {
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-fg);
+}
+
+.sim-eval-btn.selected-PASS {
+  background: var(--color-ok-bg);
+  color: var(--color-ok-fg);
+}
+
+.sim-eval-btn.selected-FAIL {
+  background: var(--color-err-bg);
+  color: var(--color-err-fg);
+}
+
+.sim-note-input {
+  min-height: 60px;
+}
+
+/* Record Composer */
+.sim-composer-card {
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.sim-composer-flash {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+.sim-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.sim-composer-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.sim-composer-node-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) auto minmax(120px, 0.8fr);
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.sim-check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.sim-check-inline input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.sim-metrics-grid {
+  display: grid;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.sim-metric-head,
+.sim-metric-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.3fr) minmax(140px, 1fr) minmax(120px, 1fr);
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+}
+
+.sim-metric-head {
+  background: var(--color-surface-subtle);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.sim-metric-row {
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.sim-metric-row:last-child {
+  border-bottom: none;
+}
+
+.sim-metric-name {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.sim-metric-label-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.sim-unit-tag {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+/* Send & ACK2 Panel */
+.sim-send-form {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) 105px auto auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.sim-key-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.sim-key-wrap input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+}
+
+.sim-op-box {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+}
+
+.sim-op-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.sim-op-counts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.sim-op-stat {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-top: 3px solid var(--color-neutral-fg);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  display: grid;
+  gap: 2px;
+}
+
+.sim-op-stat-release {
+  border-top-color: var(--metric-soil);
+}
+
+.sim-op-stat-pending {
+  border-top-color: var(--metric-light);
+}
+
+.sim-op-stat-quarantine {
+  border-top-color: var(--color-err-fg);
+}
+
+.sim-op-stat span {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.sim-op-stat strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.0625rem;
+}
+
+.sim-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+}
+
+.sim-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.sim-table th,
+.sim-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.sim-table th {
+  background: var(--color-surface-subtle);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+
+.sim-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Queue Panel */
+.sim-queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 0 0;
+  max-height: 320px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sim-queue-row {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sim-queue-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.sim-record-json {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.sim-copy-drawer {
+  padding: var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+  background: var(--color-primary-soft);
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* Timing Panel */
+.sim-timing-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.sim-timing-block {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.sim-progress-track {
+  width: 100%;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.sim-progress-bar {
+  height: 100%;
+  background: var(--color-primary);
+  border-radius: var(--radius-pill);
+  transition: width 0.3s ease;
+}
+
+@media (max-width: 1120px) {
+  .sim-cockpit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sim-rail {
+    position: static;
+  }
+
+  .sim-command-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .sim-command-row,
+  .sim-create-form,
+  .sim-send-form,
+  .sim-composer-node-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sim-op-counts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sim-metric-head {
+    display: none;
+  }
+
+  .sim-metric-row {
+    grid-template-columns: 1fr;
+  }
+}

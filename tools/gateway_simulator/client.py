@@ -1,9 +1,9 @@
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-
 from tools.gateway_simulator.ack_validator import (
     ACK_FAIL_STATUSES,
     ACK_SUCCESS_STATUSES,
@@ -62,7 +62,12 @@ class GatewaySimulatorClient:
         self.timeout_seconds = timeout_seconds
         self.transport = transport
 
-    def sync_once(self, *, simulate_lost_response: bool = False) -> SyncStepResult:
+    def sync_once(
+        self,
+        *,
+        simulate_lost_response: bool = False,
+        before_send: Callable[[list[dict[str, Any]]], None] | None = None,
+    ) -> SyncStepResult:
         batch = self.store.select_batch(
             max_batch_size=self.max_batch_size,
             online_ratio=self.online_ratio,
@@ -76,12 +81,17 @@ class GatewaySimulatorClient:
                 kept_pending=0,
             )
 
+        if before_send is not None:
+            before_send(batch)
+
         sent_records = [entry["record"] for entry in batch]
         payload = {"gateway_id": self.gateway_id, "records": sent_records}
         url = f"{self.base_url}/api/v1/ingestion/measurements"
 
         try:
-            with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
+            with httpx.Client(
+                timeout=self.timeout_seconds, transport=self.transport, trust_env=False
+            ) as client:
                 response = client.post(
                     url,
                     json=payload,

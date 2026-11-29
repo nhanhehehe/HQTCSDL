@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { BrandLeafIcon } from '../../components/Icons'
 import { StateBanner } from '../../components/StateBanner'
 import { FoundationStatus } from '../foundation/FoundationStatus'
 import { useAuth } from './AuthProvider'
@@ -19,9 +20,14 @@ export function LoginPage() {
   return (
     <div className="login-shell">
       <div className="login-container">
-        <div>
-          <p className="eyebrow">HQTCSDL · GIÁM SÁT NÔNG TRẠI</p>
-          <h1>Hệ thống giám sát IoT</h1>
+        <div className="login-brand">
+          <span className="login-brand-mark" aria-hidden="true">
+            <BrandLeafIcon size={24} />
+          </span>
+          <div>
+            <p className="login-brand-eyebrow">HQTCSDL · GIÁM SÁT NÔNG TRẠI</p>
+            <h1>Hệ thống giám sát IoT</h1>
+          </div>
         </div>
 
         <section className="card stack" aria-busy={auth.busy}>
@@ -45,9 +51,11 @@ export function LoginPage() {
                 <label>
                   Tên đăng nhập
                   <input
+                    name="username"
                     required
                     maxLength={128}
                     autoComplete="username"
+                    spellCheck={false}
                     value={username}
                     disabled={auth.busy}
                     onChange={event => setUsername(event.target.value)}
@@ -56,6 +64,7 @@ export function LoginPage() {
                 <label>
                   Mật khẩu
                   <input
+                    name="password"
                     required
                     maxLength={1024}
                     type="password"
@@ -87,7 +96,7 @@ export function LoginPage() {
           )}
         </section>
 
-        <div className="card">
+        <div className="login-status-card">
           <FoundationStatus compact />
         </div>
       </div>
