@@ -1,7 +1,7 @@
 import math
 from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 
 from app.core.schemas import WebModel
 from app.modules.devices.schemas import code, identity
@@ -108,3 +108,24 @@ class MeasurementDraft(WebModel):
 class RecordEnqueue(WebModel):
     record: MeasurementDraft
     priority: Literal["online", "backlog"] = "online"
+
+
+class SendRequest(WebModel):
+    api_key: SecretStr
+    max_batch_size: int = 50
+    simulate_lost_response: bool = False
+
+    @field_validator("max_batch_size")
+    @classmethod
+    def valid_batch_size(cls, value: int) -> int:
+        if not 1 <= value <= 50:
+            raise ValueError("max_batch_size must be 1..50")
+        return value
+
+    @field_validator("api_key")
+    @classmethod
+    def non_empty_key(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value()
+        if not raw or len(raw) > 256 or not raw.isascii() or any(ord(char) < 33 for char in raw):
+            raise ValueError("api_key must be a non-empty printable ASCII token")
+        return value

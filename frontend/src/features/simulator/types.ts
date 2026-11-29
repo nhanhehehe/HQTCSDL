@@ -25,8 +25,28 @@ export type WorkspaceDetail = WorkspaceSummary & {
   pending: QueueEntry[]
   quarantine: QueueEntry[]
   released: QueueEntry[]
-  latest_operation: unknown | null
+  latest_operation: SendOperation | null
   checks: unknown[]
+}
+
+export type SendOperation = {
+  id: string
+  workspace_id: string
+  state: 'IN_FLIGHT' | 'COMPLETED' | 'UNCERTAIN'
+  created_at: string
+  finished_at: string | null
+  sent_entry_ids: string[]
+  http_status: number | null
+  sent_count: number
+  released: number
+  kept_pending: number
+  quarantined: number
+  error_code: string | null
+  retry_after_seconds: number | null
+  records: {
+    entry_id: string; index: number; status: string | null
+    action: 'RELEASE' | 'RETRY' | 'QUARANTINE'; reason: string | null
+  }[]
 }
 
 export type MetricCode = 'temperature' | 'airHumidity' | 'pressure' | 'light' | 'soilMoisture'

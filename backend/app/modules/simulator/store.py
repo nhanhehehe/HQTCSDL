@@ -4,6 +4,7 @@ import json
 import os
 import threading
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -28,6 +29,19 @@ class WorkspaceStore:
     def __init__(self, root: Path):
         self.root = root
         self._lock = threading.RLock()
+        self._writers: dict[str, threading.RLock] = {}
+
+    @contextmanager
+    def writer(self, workspace_id: str):
+        _workspace_id(workspace_id)
+        with self._lock:
+            lock = self._writers.setdefault(workspace_id, threading.RLock())
+        if not lock.acquire(blocking=False):
+            raise WebError(409, "WORKSPACE_BUSY", "Workspace đang có thao tác ghi")
+        try:
+            yield
+        finally:
+            lock.release()
 
     def _path(self, workspace_id: str) -> Path:
         if self.root.is_symlink():
@@ -96,8 +110,22 @@ class WorkspaceStore:
             temp.unlink(missing_ok=True)
 
     def update(self, workspace_id: str, owner_id: str, change: Callable[[dict], None]) -> dict:
-        with self._lock:
+        with self.writer(workspace_id), self._lock:
             data = self.get(workspace_id, owner_id)
             change(data)
             self._write(data)
             return data
+
+    def recover(self, workspace_id: str, owner_id: str) -> dict:
+        try:
+            with self.writer(workspace_id), self._lock:
+                data = self.get(workspace_id, owner_id)
+                if data["operations"] and data["operations"][-1]["state"] == "IN_FLIGHT":
+                    data["operations"][-1]["state"] = "UNCERTAIN"
+                    data["operations"][-1]["error_code"] = "WEB_RESPONSE_UNKNOWN"
+                    self._write(data)
+                return data
+        except WebError as exc:
+            if exc.code != "WORKSPACE_BUSY":
+                raise
+            return self.get(workspace_id, owner_id)

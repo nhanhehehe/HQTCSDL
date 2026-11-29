@@ -39,6 +39,13 @@
 }
 
 .simulator-form-grid input[type='checkbox'] { width: auto; }
+.simulator-table-wrap { overflow-x: auto; }
+.simulator-table { width: 100%; border-collapse: collapse; }
+.simulator-table th, .simulator-table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
 
 .simulator-metric-row {
   display: grid;

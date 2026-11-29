@@ -1,5 +1,6 @@
 """Authenticated and DB-gated workspace operations."""
 
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -9,6 +10,8 @@ from sqlalchemy import text
 from app.core.config import BACKEND_DIR
 from app.core.errors import WebError
 from app.core.web import web_session_transaction
+from app.modules.simulator.cli_bridge import GatewaySimulatorClient
+from app.modules.simulator.queue import WorkspaceQueue
 from app.modules.simulator.store import MAX_QUEUE_ENTRIES, WorkspaceStore
 
 EXPECTED_SCHEMA_REVISION = "e7c4b6a10d53"
@@ -117,7 +120,7 @@ class SimulatorService:
 
     def get_workspace(self, cookie, workspace_id):
         owner = self._ready(cookie)
-        return self._detail(self.store.get(workspace_id, owner))
+        return self._detail(self.store.recover(workspace_id, owner))
 
     def create_workspace(self, cookie, csrf, body):
         owner = self._ready(cookie, csrf, mutation=True)
@@ -176,3 +179,116 @@ class SimulatorService:
 
         self.store.update(workspace_id, owner, add)
         return entry
+
+    def _check_gateway(self, cookie, workspace):
+        with web_session_transaction(self.database, self.settings, cookie) as (session, _):
+            gateway = (
+                session.execute(
+                    text("SELECT gateway_code, farm_id FROM dbo.Gateway WHERE gateway_id = :id"),
+                    {"id": int(workspace["gateway_id"])},
+                )
+                .mappings()
+                .first()
+            )
+            if (
+                gateway is None
+                or str(gateway["farm_id"]) != workspace["farm_id"]
+                or gateway["gateway_code"] != workspace["gateway_code"]
+            ):
+                raise WebError(409, "GATEWAY_CONTEXT_CHANGED", "Gateway không còn khớp workspace")
+
+    def send(self, cookie, csrf, workspace_id, body):
+        owner = self._ready(cookie, csrf, mutation=True)
+        with self.store.writer(workspace_id):
+            workspace = self.store.get(workspace_id, owner)
+            if workspace["dataset_generation"] != self.settings.dataset_generation:
+                raise WebError(409, "DATASET_GENERATION_CHANGED", "Workspace thuộc generation cũ")
+            if not workspace["pending"]:
+                raise WebError(409, "QUEUE_EMPTY", "Queue không có bản chờ gửi")
+            if workspace["operations"] and workspace["operations"][-1]["state"] == "IN_FLIGHT":
+                raise WebError(409, "OPERATION_UNCERTAIN", "Tải lại operation trước khi gửi")
+            self._check_gateway(cookie, workspace)
+
+            queue = WorkspaceQueue(workspace)
+            operation = {
+                "id": uuid4().hex,
+                "workspace_id": workspace_id,
+                "state": "IN_FLIGHT",
+                "created_at": _now(),
+                "finished_at": None,
+                "sent_entry_ids": [],
+                "http_status": None,
+                "sent_count": 0,
+                "released": 0,
+                "kept_pending": 0,
+                "quarantined": 0,
+                "error_code": None,
+                "retry_after_seconds": None,
+                "records": [],
+            }
+
+            def before_send(batch):
+                operation["sent_entry_ids"] = [entry["entry_id"] for entry in batch]
+                operation["sent_count"] = len(batch)
+
+                def begin(data):
+                    queue.write_into(data)
+                    data["operations"].append(operation)
+                    data["operations"] = data["operations"][-100:]
+                    data["updated_at"] = _now()
+
+                # Operation phải nằm trên đĩa trước khi request ingestion rời process.
+                self.store.update(workspace_id, owner, begin)
+
+            client = GatewaySimulatorClient(
+                base_url=self.settings.simulator_ingestion_base_url,
+                gateway_id=workspace["gateway_code"],
+                api_key=body.api_key.get_secret_value(),
+                store=queue,
+                max_batch_size=body.max_batch_size,
+            )
+            result = client.sync_once(
+                simulate_lost_response=body.simulate_lost_response,
+                before_send=before_send,
+            )
+            safe_result = asdict(result)
+            operation.update(
+                {
+                    key: safe_result[key]
+                    for key in (
+                        "http_status",
+                        "sent_count",
+                        "released",
+                        "kept_pending",
+                        "quarantined",
+                        "error_code",
+                        "retry_after_seconds",
+                    )
+                }
+            )
+            operation["records"] = [
+                {"entry_id": operation["sent_entry_ids"][row["index"]], **row}
+                for row in safe_result["records"]
+            ]
+            operation["state"] = (
+                "UNCERTAIN"
+                if result.error_code in {"NETWORK_ERROR", "LOST_RESPONSE", "INVALID_RESPONSE_JSON"}
+                else "COMPLETED"
+            )
+            operation["finished_at"] = _now()
+
+            def finish(data):
+                queue.write_into(data)
+                data["operations"][-1] = operation
+                data["updated_at"] = operation["finished_at"]
+
+            self.store.update(workspace_id, owner, finish)
+            return operation
+
+    def get_operation(self, cookie, workspace_id, operation_id):
+        owner = self._ready(cookie)
+        data = self.store.recover(workspace_id, owner)
+        for operation in data["operations"]:
+            if operation["id"] == operation_id:
+                return operation
+        raise WebError(404, "OPERATION_NOT_FOUND", "Không tìm thấy operation")

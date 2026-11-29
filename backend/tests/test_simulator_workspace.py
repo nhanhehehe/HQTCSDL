@@ -1,6 +1,8 @@
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Event, Thread
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -9,7 +11,7 @@ from app.core.config import Settings
 from app.core.errors import WebError
 from app.main import create_app
 from app.modules.simulator import service as simulator_service
-from app.modules.simulator.schemas import RecordEnqueue, WorkspaceCreate
+from app.modules.simulator.schemas import RecordEnqueue, SendRequest, WorkspaceCreate
 from app.modules.simulator.store import WorkspaceStore
 
 
@@ -231,3 +233,240 @@ def test_queue_limit_and_record_shape_are_enforced(monkeypatch, tmp_path):
     invalid["measurements"]["temperature"]["value"] = float("nan")
     with pytest.raises(ValidationError):
         RecordEnqueue.model_validate({"record": invalid})
+
+
+def test_send_persists_operation_before_http_and_applies_mixed_ack2(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="ACK2")
+    )
+    for seq in (1, 2, 3):
+        record = sample_record()
+        record["seq"] = seq
+        service.enqueue_record(
+            "cookie", "csrf", workspace["id"], RecordEnqueue.model_validate({"record": record})
+        )
+
+    real_client = simulator_service.GatewaySimulatorClient
+
+    def handler(request):
+        # Nếu process chết ngay tại đây, operation trên đĩa đã ghi IN_FLIGHT.
+        saved = next(tmp_path.glob("*.json")).read_text(encoding="utf-8")
+        assert '"state":"IN_FLIGHT"' in saved
+        assert "secret-test-key" not in saved
+        sent = request.read()
+        assert b'"gateway_id":"GW-TEST"' in sent
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "index": 0,
+                        "device_id": "NODE-TEST",
+                        "boot_id": 100,
+                        "seq": 1,
+                        "status": "STORED",
+                        "ack": True,
+                    },
+                    {
+                        "index": 1,
+                        "device_id": "NODE-TEST",
+                        "boot_id": 100,
+                        "seq": 2,
+                        "status": "REJECTED",
+                        "ack": False,
+                        "error": {"code": "RECORD_CONFLICT", "message": "conflict"},
+                    },
+                    {
+                        "index": 2,
+                        "device_id": "NODE-TEST",
+                        "boot_id": 100,
+                        "seq": 3,
+                        "status": "RETRY_LATER",
+                        "ack": False,
+                        "retryable": True,
+                        "error": {"code": "RECEIVING_DISABLED", "message": "disabled"},
+                    },
+                ]
+            },
+        )
+
+    def client_with_transport(**kwargs):
+        return real_client(**kwargs, transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(simulator_service, "GatewaySimulatorClient", client_with_transport)
+    operation = service.send(
+        "cookie", "csrf", workspace["id"], SendRequest(api_key="secret-test-key")
+    )
+    restored = service.get_workspace("cookie", workspace["id"])
+    assert operation["state"] == "COMPLETED"
+    assert (
+        operation["sent_count"],
+        operation["released"],
+        operation["quarantined"],
+        operation["kept_pending"],
+    ) == (3, 1, 1, 1)
+    assert [row["action"] for row in operation["records"]] == ["RELEASE", "QUARANTINE", "RETRY"]
+    assert [entry["record"]["seq"] for entry in restored["pending"]] == [3]
+    assert [entry["record"]["seq"] for entry in restored["quarantine"]] == [2]
+    assert [entry["record"]["seq"] for entry in restored["released"]] == [1]
+    assert "secret-test-key" not in next(tmp_path.glob("*.json")).read_text(encoding="utf-8")
+
+
+def test_lost_ack_keeps_original_pending_and_retry_is_already_exists(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="Lost ACK")
+    )
+    entry = service.enqueue_record(
+        "cookie",
+        "csrf",
+        workspace["id"],
+        RecordEnqueue.model_validate({"record": sample_record()}),
+    )
+    real_client = simulator_service.GatewaySimulatorClient
+    statuses = iter(("STORED", "ALREADY_EXISTS"))
+
+    def handler(_request):
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "index": 0,
+                        "device_id": "NODE-TEST",
+                        "boot_id": 100,
+                        "seq": 1,
+                        "status": next(statuses),
+                        "ack": True,
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setattr(
+        simulator_service,
+        "GatewaySimulatorClient",
+        lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(handler)),
+    )
+    lost = service.send(
+        "cookie",
+        "csrf",
+        workspace["id"],
+        SendRequest(api_key="secret-test-key", simulate_lost_response=True),
+    )
+    assert lost["state"] == "UNCERTAIN"
+    assert lost["error_code"] == "LOST_RESPONSE"
+    assert (
+        service.get_workspace("cookie", workspace["id"])["pending"][0]["record"] == entry["record"]
+    )
+
+    retried = service.send(
+        "cookie", "csrf", workspace["id"], SendRequest(api_key="secret-test-key")
+    )
+    assert retried["records"][0]["status"] == "ALREADY_EXISTS"
+    assert service.get_workspace("cookie", workspace["id"])["pending"] == []
+
+
+def test_restart_marks_in_flight_operation_uncertain_without_releasing(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="Restart")
+    )
+    entry = service.enqueue_record(
+        "cookie",
+        "csrf",
+        workspace["id"],
+        RecordEnqueue.model_validate({"record": sample_record()}),
+    )
+    service.store.update(
+        workspace["id"],
+        "42",
+        lambda data: data["operations"].append(
+            {
+                "id": "op-test",
+                "state": "IN_FLIGHT",
+                "sent_entry_ids": [entry["entry_id"]],
+            }
+        ),
+    )
+
+    restarted, _ = make_service(monkeypatch, tmp_path)
+    restored = restarted.get_workspace("cookie", workspace["id"])
+    assert restored["latest_operation"]["state"] == "UNCERTAIN"
+    assert restored["latest_operation"]["error_code"] == "WEB_RESPONSE_UNKNOWN"
+    assert restored["pending"] == [entry]
+
+
+def test_two_writers_cannot_change_the_same_workspace(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="Two tabs")
+    )
+    entered = Event()
+    release = Event()
+
+    def hold_writer():
+        with service.store.writer(workspace["id"]):
+            entered.set()
+            release.wait(timeout=5)
+
+    other_tab = Thread(target=hold_writer)
+    other_tab.start()
+    try:
+        assert entered.wait(timeout=5)
+        with pytest.raises(WebError) as error:
+            service.enqueue_record(
+                "cookie",
+                "csrf",
+                workspace["id"],
+                RecordEnqueue.model_validate({"record": sample_record()}),
+            )
+        assert error.value.code == "WORKSPACE_BUSY"
+        assert service.get_workspace("cookie", workspace["id"])["pending"] == []
+    finally:
+        release.set()
+        other_tab.join(timeout=5)
+    assert not other_tab.is_alive()
+
+
+@pytest.mark.parametrize(
+    ("status", "error_code", "retry_after"),
+    [
+        (401, "AUTHENTICATION_FAILED", None),
+        (413, "PAYLOAD_TOO_LARGE", None),
+        (429, "RATE_LIMITED", 5),
+    ],
+)
+def test_request_level_http_errors_keep_every_record_pending(
+    monkeypatch, tmp_path, status, error_code, retry_after
+):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="HTTP")
+    )
+    entry = service.enqueue_record(
+        "cookie",
+        "csrf",
+        workspace["id"],
+        RecordEnqueue.model_validate({"record": sample_record()}),
+    )
+    real_client = simulator_service.GatewaySimulatorClient
+
+    def handler(_request):
+        headers = {"Retry-After": "5"} if retry_after is not None else {}
+        return httpx.Response(
+            status, json={"error": {"code": error_code, "message": "safe"}}, headers=headers
+        )
+
+    monkeypatch.setattr(
+        simulator_service,
+        "GatewaySimulatorClient",
+        lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(handler)),
+    )
+    operation = service.send("cookie", "csrf", workspace["id"], SendRequest(api_key="wrong-key"))
+    assert operation["http_status"] == status
+    assert operation["error_code"] == error_code
+    assert operation["retry_after_seconds"] == retry_after
+    assert operation["records"] == []
+    assert service.get_workspace("cookie", workspace["id"])["pending"] == [entry]
