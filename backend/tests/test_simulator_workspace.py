@@ -11,7 +11,13 @@ from app.core.config import Settings
 from app.core.errors import WebError
 from app.main import create_app
 from app.modules.simulator import service as simulator_service
-from app.modules.simulator.schemas import RecordCopy, RecordEnqueue, SendRequest, WorkspaceCreate
+from app.modules.simulator.schemas import (
+    RecordCopy,
+    RecordEnqueue,
+    ScenarioCheckUpdate,
+    SendRequest,
+    WorkspaceCreate,
+)
 from app.modules.simulator.store import WorkspaceStore
 
 
@@ -526,3 +532,36 @@ def test_identical_and_conflict_copies_preserve_identity(monkeypatch, tmp_path):
         )
     assert unchanged.value.code == "INPUT_INVALID"
     assert len(service.get_workspace("cookie", workspace["id"])["pending"]) == 3
+
+
+def test_manual_check_is_workspace_scoped_and_survives_restart(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    first = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="First")
+    )
+    second = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="Second")
+    )
+    saved = service.update_check(
+        "cookie",
+        "csrf",
+        first["id"],
+        "source",
+        "invalid_key",
+        ScenarioCheckUpdate(status="FAIL", note="HTTP 401; pending còn nguyên"),
+    )
+    assert saved["status"] == "FAIL"
+    restarted, _ = make_service(monkeypatch, tmp_path)
+    assert restarted.get_workspace("cookie", first["id"])["checks"] == [saved]
+    assert restarted.get_workspace("cookie", second["id"])["checks"] == []
+
+    with pytest.raises(WebError) as unknown:
+        restarted.update_check(
+            "cookie",
+            "csrf",
+            first["id"],
+            "source",
+            "nonexistent",
+            ScenarioCheckUpdate(status="PASS", note=""),
+        )
+    assert unknown.value.code == "SCENARIO_NOT_FOUND"

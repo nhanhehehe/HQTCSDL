@@ -3,7 +3,13 @@ from fastapi.responses import JSONResponse
 
 from app.core.errors import WebError
 from app.core.web import check_request_shape, require_json_mutation
-from app.modules.simulator.schemas import RecordCopy, RecordEnqueue, SendRequest, WorkspaceCreate
+from app.modules.simulator.schemas import (
+    RecordCopy,
+    RecordEnqueue,
+    ScenarioCheckUpdate,
+    SendRequest,
+    WorkspaceCreate,
+)
 
 router = APIRouter(prefix="/api/v1/simulator", tags=["simulator"])
 
@@ -89,3 +95,28 @@ def copy_record(workspace_id: str, entry_id: str, body: RecordCopy, request: Req
         body,
     )
     return JSONResponse(result, status_code=201)
+
+
+@router.get("/scenarios")
+def scenarios(request: Request):
+    check_request_shape(request, set())
+    return request.app.state.simulator.scenarios(request.cookies.get("hq_session"))
+
+
+@router.patch("/workspaces/{workspace_id}/checks/{scenario_id}/{step_id}")
+def update_check(
+    workspace_id: str,
+    scenario_id: str,
+    step_id: str,
+    body: ScenarioCheckUpdate,
+    request: Request,
+):
+    _mutation_guard(request)
+    return request.app.state.simulator.update_check(
+        request.cookies.get("hq_session"),
+        request.headers.get("x-csrf-token"),
+        workspace_id,
+        scenario_id,
+        step_id,
+        body,
+    )

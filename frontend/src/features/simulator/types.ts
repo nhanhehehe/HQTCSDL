@@ -26,7 +26,7 @@ export type WorkspaceDetail = WorkspaceSummary & {
   quarantine: QueueEntry[]
   released: QueueEntry[]
   latest_operation: SendOperation | null
-  checks: unknown[]
+  checks: ScenarioCheck[]
 }
 
 export type SendOperation = {
@@ -70,4 +70,17 @@ export type QueueEntry = {
   state: 'pending' | 'quarantine' | 'released'
   reason?: string
   created_at: string
+}
+
+export type ScenarioLink = { label: string; href: string }
+export type ScenarioStep = {
+  id: string; title: string; action: string; expected: string; links: ScenarioLink[]
+}
+export type Scenario = {
+  id: string; title: string; preparation: string; steps: ScenarioStep[]
+}
+export type ScenarioCheck = {
+  scenario_id: string; step_id: string
+  status: 'PASS' | 'FAIL' | 'NOT_RUN'
+  note: string; updated_at: string
 }

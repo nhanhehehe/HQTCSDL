@@ -11,6 +11,7 @@ from sqlalchemy import text
 from app.core.config import BACKEND_DIR
 from app.core.errors import WebError
 from app.core.web import web_session_transaction
+from app.modules.simulator.catalog import SCENARIOS, STEP_IDS
 from app.modules.simulator.cli_bridge import GatewaySimulatorClient
 from app.modules.simulator.queue import WorkspaceQueue
 from app.modules.simulator.store import MAX_QUEUE_ENTRIES, WorkspaceStore
@@ -335,3 +336,34 @@ class SimulatorService:
 
         self.store.update(workspace_id, owner, add_copy)
         return copied
+
+    def scenarios(self, cookie):
+        self._ready(cookie)
+        return {"items": SCENARIOS}
+
+    def update_check(self, cookie, csrf, workspace_id, scenario_id, step_id, body):
+        owner = self._ready(cookie, csrf, mutation=True)
+        if (scenario_id, step_id) not in STEP_IDS:
+            raise WebError(404, "SCENARIO_NOT_FOUND", "Không tìm thấy bước kiểm tra")
+        now = _now()
+        check = {
+            "scenario_id": scenario_id,
+            "step_id": step_id,
+            "status": body.status,
+            "note": body.note,
+            "updated_at": now,
+        }
+
+        def save(data):
+            if data["dataset_generation"] != self.settings.dataset_generation:
+                raise WebError(409, "DATASET_GENERATION_CHANGED", "Workspace thuộc generation cũ")
+            data["checks"] = [
+                item
+                for item in data["checks"]
+                if (item["scenario_id"], item["step_id"]) != (scenario_id, step_id)
+            ]
+            data["checks"].append(check)
+            data["updated_at"] = now
+
+        self.store.update(workspace_id, owner, save)
+        return check

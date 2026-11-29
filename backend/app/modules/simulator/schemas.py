@@ -155,3 +155,15 @@ class RecordCopy(WebModel):
         if self.mode == "conflict" and self.patch is None:
             raise ValueError("Conflict copy requires a metric patch")
         return self
+
+
+class ScenarioCheckUpdate(WebModel):
+    status: Literal["PASS", "FAIL", "NOT_RUN"]
+    note: str = ""
+
+    @field_validator("note")
+    @classmethod
+    def valid_note(cls, value: str) -> str:
+        if len(value) > 500:
+            raise ValueError("Scenario note must be at most 500 characters")
+        return value

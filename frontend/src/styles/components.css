@@ -62,6 +62,9 @@
 
 .simulator-queue-item { margin-bottom: var(--space-2); }
 .simulator-record-json { overflow-x: auto; max-width: 100%; }
+.simulator-steps { padding-left: var(--space-5); display: grid; gap: var(--space-4); }
+.simulator-step { padding: var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.simulator-note { flex: 1; min-width: 240px; }
 
 @media (max-width: 640px) {
   .simulator-metric-row { grid-template-columns: 1fr; }

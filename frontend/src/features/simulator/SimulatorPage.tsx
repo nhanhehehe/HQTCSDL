@@ -10,6 +10,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { QueueView } from './QueueView'
 import { RecordComposer } from './RecordComposer'
 import { SendPanel } from './SendPanel'
+import { ScenarioGuide } from './ScenarioGuide'
 import type { SimulatorCapabilities, WorkspaceDetail, WorkspaceSummary } from './types'
 
 type Gateway = { id: string; gateway_id: string; name: string; farm: { id: string }; nodes: { id: string; device_id: string; name: string }[] }
@@ -225,6 +226,8 @@ export function SimulatorPage() {
       )}
       {workspace && selectedGateway && (
         <>
+          <ScenarioGuide key={`guide-${workspace.id}`} workspace={workspace}
+            onChanged={() => refreshWorkspace(workspace.id)} />
           <RecordComposer key={workspace.id} workspace={workspace} nodes={selectedGateway.nodes}
             onChanged={() => refreshWorkspace(workspace.id)} />
           <QueueView key={`queue-${workspace.id}`} workspace={workspace}
