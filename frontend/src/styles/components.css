@@ -31,6 +31,35 @@
   gap: var(--space-2);
 }
 
+/* Simulator: các ô có chiều rộng độc lập để form vẫn đọc rõ ở màn hình hẹp. */
+.simulator-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--space-4);
+}
+
+.simulator-form-grid input[type='checkbox'] { width: auto; }
+
+.simulator-metric-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(145px, 190px) minmax(130px, 190px);
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.simulator-queue-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--space-5);
+}
+
+.simulator-queue-item { margin-bottom: var(--space-2); }
+.simulator-record-json { overflow-x: auto; max-width: 100%; }
+
+@media (max-width: 640px) {
+  .simulator-metric-row { grid-template-columns: 1fr; }
+}
+
 .row {
   display: flex;
   align-items: center;

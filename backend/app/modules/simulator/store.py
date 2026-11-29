@@ -3,6 +3,7 @@
 import json
 import os
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -10,6 +11,7 @@ from app.core.errors import WebError
 
 MAX_FILE_BYTES = 2 * 1024 * 1024
 MAX_WORKSPACES_PER_ADMIN = 20
+MAX_QUEUE_ENTRIES = 500
 
 
 def _workspace_id(raw: str) -> str:
@@ -73,21 +75,29 @@ class WorkspaceStore:
         with self._lock:
             if len(self.list(owner_id)) >= MAX_WORKSPACES_PER_ADMIN:
                 raise WebError(409, "WORKSPACE_LIMIT_REACHED", "Đã đạt giới hạn workspace")
-            self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
             data = {**data, "id": str(uuid4()), "owner_admin_id": owner_id}
-            path = self._path(data["id"])
-            raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-            if len(raw) > MAX_FILE_BYTES:
-                raise WebError(409, "WORKSPACE_LIMIT_REACHED", "Workspace vượt giới hạn")
-            temp = path.with_suffix(f".{uuid4().hex}.tmp")
-            try:
-                with os.fdopen(
-                    os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb"
-                ) as out:
-                    out.write(raw)
-                    out.flush()
-                    os.fsync(out.fileno())
-                os.replace(temp, path)
-            finally:
-                temp.unlink(missing_ok=True)
+            self._write(data)
+            return data
+
+    def _write(self, data: dict) -> None:
+        path = self._path(data["id"])
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        raw = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if len(raw) > MAX_FILE_BYTES:
+            raise WebError(409, "WORKSPACE_LIMIT_REACHED", "Workspace vượt giới hạn")
+        temp = path.with_suffix(f".{uuid4().hex}.tmp")
+        try:
+            with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+                out.write(raw)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+    def update(self, workspace_id: str, owner_id: str, change: Callable[[dict], None]) -> dict:
+        with self._lock:
+            data = self.get(workspace_id, owner_id)
+            change(data)
+            self._write(data)
             return data

@@ -1,7 +1,10 @@
-from pydantic import field_validator
+import math
+from typing import Literal
+
+from pydantic import field_validator, model_validator
 
 from app.core.schemas import WebModel
-from app.modules.devices.schemas import identity
+from app.modules.devices.schemas import code, identity
 
 
 class WorkspaceCreate(WebModel):
@@ -19,3 +22,89 @@ class WorkspaceCreate(WebModel):
         if not 1 <= len(name) <= 80:
             raise ValueError("Workspace name must be 1-80 characters")
         return name
+
+
+MAX_SAFE_WEB_INTEGER = 9_007_199_254_740_991
+MAX_EPOCH_SECONDS = 253_402_300_799
+
+
+class MetricDraft(WebModel):
+    value: int | float | None
+    status: Literal["OK", "READ_ERROR", "INVALID_VALUE"]
+
+    @field_validator("value")
+    @classmethod
+    def finite_value(cls, value: int | float | None) -> int | float | None:
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("Metric value must be finite")
+        return value
+
+    @model_validator(mode="after")
+    def consistent_value(self):
+        if self.status == "OK" and self.value is None:
+            raise ValueError("OK requires a value")
+        if self.status != "OK" and self.value is not None:
+            raise ValueError("Sensor error requires value=null")
+        return self
+
+
+class FiveMetrics(WebModel):
+    temperature: MetricDraft
+    airHumidity: MetricDraft
+    pressure: MetricDraft
+    light: MetricDraft
+    soilMoisture: MetricDraft
+
+
+class MeasurementDraft(WebModel):
+    device_id: str
+    boot_id: int
+    seq: int
+    t_node: int | None
+    time_status: Literal["VALID", "UNKNOWN"]
+    recv_time: int
+    rssi: int | float | None = None
+    measurements: FiveMetrics
+
+    _device = field_validator("device_id")(code)
+
+    @field_validator("rssi")
+    @classmethod
+    def finite_rssi(cls, value: int | float | None) -> int | float | None:
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("RSSI must be finite")
+        return value
+
+    @field_validator("boot_id")
+    @classmethod
+    def valid_boot_id(cls, value: int) -> int:
+        if not 0 <= value <= MAX_SAFE_WEB_INTEGER:
+            raise ValueError("boot_id outside safe web integer range")
+        return value
+
+    @field_validator("seq")
+    @classmethod
+    def valid_seq(cls, value: int) -> int:
+        if not 1 <= value <= MAX_SAFE_WEB_INTEGER:
+            raise ValueError("seq outside safe web integer range")
+        return value
+
+    @field_validator("t_node", "recv_time")
+    @classmethod
+    def valid_epoch(cls, value: int | None) -> int | None:
+        if value is not None and not 0 <= value <= MAX_EPOCH_SECONDS:
+            raise ValueError("Timestamp outside supported epoch range")
+        return value
+
+    @model_validator(mode="after")
+    def consistent_time(self):
+        if self.time_status == "VALID" and self.t_node is None:
+            raise ValueError("VALID requires t_node")
+        if self.time_status == "UNKNOWN" and self.t_node is not None:
+            raise ValueError("UNKNOWN requires t_node=null")
+        return self
+
+
+class RecordEnqueue(WebModel):
+    record: MeasurementDraft
+    priority: Literal["online", "backlog"] = "online"

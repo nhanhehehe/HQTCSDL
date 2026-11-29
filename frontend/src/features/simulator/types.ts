@@ -22,9 +22,32 @@ export type WorkspaceSummary = {
 }
 
 export type WorkspaceDetail = WorkspaceSummary & {
-  pending: unknown[]
-  quarantine: unknown[]
-  released: unknown[]
+  pending: QueueEntry[]
+  quarantine: QueueEntry[]
+  released: QueueEntry[]
   latest_operation: unknown | null
   checks: unknown[]
+}
+
+export type MetricCode = 'temperature' | 'airHumidity' | 'pressure' | 'light' | 'soilMoisture'
+export type MetricStatus = 'OK' | 'READ_ERROR' | 'INVALID_VALUE'
+export type MeasurementRecord = {
+  device_id: string
+  boot_id: number
+  seq: number
+  t_node: number | null
+  time_status: 'VALID' | 'UNKNOWN'
+  recv_time: number
+  rssi: number | null
+  measurements: Record<MetricCode, { value: number | null; status: MetricStatus }>
+}
+
+export type QueueEntry = {
+  entry_id: string
+  priority: 'online' | 'backlog'
+  record: MeasurementRecord
+  attempts: number
+  state: 'pending' | 'quarantine' | 'released'
+  reason?: string
+  created_at: string
 }

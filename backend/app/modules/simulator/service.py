@@ -2,13 +2,14 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 from sqlalchemy import text
 
 from app.core.config import BACKEND_DIR
 from app.core.errors import WebError
 from app.core.web import web_session_transaction
-from app.modules.simulator.store import WorkspaceStore
+from app.modules.simulator.store import MAX_QUEUE_ENTRIES, WorkspaceStore
 
 EXPECTED_SCHEMA_REVISION = "e7c4b6a10d53"
 
@@ -151,3 +152,27 @@ class SimulatorService:
             },
         )
         return self._detail(data)
+
+    def enqueue_record(self, cookie, csrf, workspace_id, body):
+        owner = self._ready(cookie, csrf, mutation=True)
+        now = _now()
+        entry = {
+            "entry_id": uuid4().hex,
+            "priority": body.priority,
+            "record": body.record.model_dump(),
+            "attempts": 0,
+            "state": "pending",
+            "created_at": now,
+        }
+
+        def add(data):
+            if data["dataset_generation"] != self.settings.dataset_generation:
+                raise WebError(409, "DATASET_GENERATION_CHANGED", "Workspace thuộc generation cũ")
+            if len(data["pending"]) + len(data["quarantine"]) >= MAX_QUEUE_ENTRIES:
+                raise WebError(409, "WORKSPACE_LIMIT_REACHED", "Queue đã đạt giới hạn")
+            # Snapshot record chỉ được ghi sau khi người dùng xác nhận thêm.
+            data["pending"].append(entry)
+            data["updated_at"] = now
+
+        self.store.update(workspace_id, owner, add)
+        return entry

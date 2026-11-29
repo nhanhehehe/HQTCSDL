@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.errors import WebError
 from app.core.web import check_request_shape, require_json_mutation
-from app.modules.simulator.schemas import WorkspaceCreate
+from app.modules.simulator.schemas import RecordEnqueue, WorkspaceCreate
 
 router = APIRouter(prefix="/api/v1/simulator", tags=["simulator"])
 
@@ -45,3 +45,15 @@ def get_workspace(workspace_id: str, request: Request):
     return request.app.state.simulator.get_workspace(
         request.cookies.get("hq_session"), workspace_id
     )
+
+
+@router.post("/workspaces/{workspace_id}/records")
+def enqueue_record(workspace_id: str, body: RecordEnqueue, request: Request):
+    _mutation_guard(request)
+    result = request.app.state.simulator.enqueue_record(
+        request.cookies.get("hq_session"),
+        request.headers.get("x-csrf-token"),
+        workspace_id,
+        body,
+    )
+    return JSONResponse(result, status_code=201)

@@ -9,7 +9,7 @@ from app.core.config import Settings
 from app.core.errors import WebError
 from app.main import create_app
 from app.modules.simulator import service as simulator_service
-from app.modules.simulator.schemas import WorkspaceCreate
+from app.modules.simulator.schemas import RecordEnqueue, WorkspaceCreate
 from app.modules.simulator.store import WorkspaceStore
 
 
@@ -156,3 +156,78 @@ def test_simulator_routes_keep_session_origin_and_client_guards():
             ).json()["error"]["code"]
             == "SESSION_INVALID"
         )
+
+
+def sample_record():
+    return {
+        "device_id": "NODE-TEST",
+        "boot_id": 100,
+        "seq": 1,
+        "t_node": 1_700_000_000,
+        "time_status": "VALID",
+        "recv_time": 1_700_000_002,
+        "measurements": {
+            "temperature": {"value": 0, "status": "OK"},
+            "airHumidity": {"value": 75.24, "status": "OK"},
+            "pressure": {"value": 1008.42, "status": "OK"},
+            "light": {"value": None, "status": "READ_ERROR"},
+            "soilMoisture": {"value": None, "status": "INVALID_VALUE"},
+        },
+    }
+
+
+def test_enqueued_record_survives_new_store_and_generation_is_guarded(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="A")
+    )
+    body = RecordEnqueue.model_validate({"record": sample_record(), "priority": "backlog"})
+    entry = service.enqueue_record("cookie", "csrf", workspace["id"], body)
+
+    assert entry["record"]["measurements"]["temperature"]["value"] == 0
+    assert entry["record"]["measurements"]["light"]["value"] is None
+    assert entry["priority"] == "backlog"
+
+    restarted, _ = make_service(monkeypatch, tmp_path)
+    assert restarted.get_workspace("cookie", workspace["id"])["pending"] == [entry]
+    with pytest.raises(WebError) as forbidden:
+        restarted.store.get(workspace["id"], "different-admin")
+    assert forbidden.value.code == "WORKSPACE_NOT_FOUND"
+
+    newer, _ = make_service(
+        monkeypatch,
+        tmp_path,
+        settings=Settings(
+            env="test",
+            simulator_enabled=True,
+            simulator_expect_database="HQTCSDL_test",
+            dataset_generation="2",
+        ),
+    )
+    with pytest.raises(WebError) as error:
+        newer.enqueue_record("cookie", "csrf", workspace["id"], body)
+    assert error.value.code == "DATASET_GENERATION_CHANGED"
+    assert restarted.get_workspace("cookie", workspace["id"])["pending"] == [entry]
+
+
+def test_queue_limit_and_record_shape_are_enforced(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="A")
+    )
+    body = RecordEnqueue.model_validate({"record": sample_record()})
+    monkeypatch.setattr(simulator_service, "MAX_QUEUE_ENTRIES", 1)
+    service.enqueue_record("cookie", "csrf", workspace["id"], body)
+    with pytest.raises(WebError) as error:
+        service.enqueue_record("cookie", "csrf", workspace["id"], body)
+    assert error.value.code == "WORKSPACE_LIMIT_REACHED"
+
+    invalid = sample_record()
+    invalid["time_status"] = "UNKNOWN"
+    with pytest.raises(ValidationError):
+        RecordEnqueue.model_validate({"record": invalid})
+
+    invalid = sample_record()
+    invalid["measurements"]["temperature"]["value"] = float("nan")
+    with pytest.raises(ValidationError):
+        RecordEnqueue.model_validate({"record": invalid})

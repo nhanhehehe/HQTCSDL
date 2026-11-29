@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getJson, mutationHeaders, requestJson } from '../../api/client'
@@ -7,9 +7,11 @@ import { StateBanner } from '../../components/StateBanner'
 import { fetchAllActivePages } from '../areas/loader'
 import type { FarmView } from '../areas/types'
 import { useAuth } from '../auth/AuthProvider'
+import { QueueView } from './QueueView'
+import { RecordComposer } from './RecordComposer'
 import type { SimulatorCapabilities, WorkspaceDetail, WorkspaceSummary } from './types'
 
-type Gateway = { id: string; gateway_id: string; name: string; farm: { id: string } }
+type Gateway = { id: string; gateway_id: string; name: string; farm: { id: string }; nodes: { id: string; device_id: string; name: string }[] }
 type Page<T> = { items: T[]; next_cursor: string | null }
 
 async function loadGateways(signal: AbortSignal): Promise<Gateway[]> {
@@ -47,6 +49,8 @@ export function SimulatorPage() {
   const [farmId, setFarmId] = useState('')
   const [gatewayId, setGatewayId] = useState('')
   const [workspaceId, setWorkspaceId] = useState('')
+  const workspaceIdRef = useRef(workspaceId)
+  workspaceIdRef.current = workspaceId
   const [workspace, setWorkspace] = useState<WorkspaceDetail | null>(null)
   const [name, setName] = useState('')
   const [loading, setLoading] = useState(true)
@@ -110,6 +114,14 @@ export function SimulatorPage() {
     () => workspaces.filter(item => item.farm_id === farmId && item.gateway_id === gatewayId),
     [workspaces, farmId, gatewayId],
   )
+  const selectedGateway = gateways.find(item => item.id === gatewayId)
+
+  async function refreshWorkspace(expectedId: string) {
+    const updated = await getJson<WorkspaceDetail>(`/api/v1/simulator/workspaces/${expectedId}`)
+    if (workspaceIdRef.current !== expectedId) return
+    setWorkspace(updated)
+    setWorkspaces(previous => previous.map(item => item.id === updated.id ? updated : item))
+  }
 
   function selectFarm(id: string) {
     // Bộ chọn này chỉ đổi dữ liệu của Simulator, không đụng Farm vận hành trên Topbar.
@@ -209,6 +221,13 @@ export function SimulatorPage() {
           )}
           <p><Link to="/devices">Mở Thiết bị & Khóa</Link> để chuẩn bị Gateway/Node; <Link to="/areas">mở Farm & Zone</Link> để kiểm tra nguồn.</p>
         </section>
+      )}
+      {workspace && selectedGateway && (
+        <>
+          <RecordComposer key={workspace.id} workspace={workspace} nodes={selectedGateway.nodes}
+            onChanged={() => refreshWorkspace(workspace.id)} />
+          <QueueView workspace={workspace} />
+        </>
       )}
     </div>
   )
