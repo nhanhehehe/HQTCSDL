@@ -75,6 +75,7 @@ export type QueueEntry = {
 export type ScenarioLink = { label: string; href: string }
 export type ScenarioStep = {
   id: string; title: string; action: string; expected: string; links: ScenarioLink[]
+  preset?: string
 }
 export type Scenario = {
   id: string; title: string; preparation: string; steps: ScenarioStep[]

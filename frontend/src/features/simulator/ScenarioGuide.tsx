@@ -11,12 +11,13 @@ function Destination({ href, label }: { href: string; label: string }) {
     : <a href={href} target="_blank" rel="noopener noreferrer">{label}</a>
 }
 
-function CheckStep({ scenarioId, step, check, workspace, onChanged }: {
+function CheckStep({ scenarioId, step, check, workspace, onChanged, onPreset }: {
   scenarioId: string
   step: ScenarioStep
   check: ScenarioCheck | undefined
   workspace: WorkspaceDetail
   onChanged: () => Promise<void>
+  onPreset: (preset: string) => void
 }) {
   const auth = useAuth()
   const [status, setStatus] = useState<ScenarioCheck['status']>(check?.status ?? 'NOT_RUN')
@@ -57,6 +58,8 @@ function CheckStep({ scenarioId, step, check, workspace, onChanged }: {
     <li className="simulator-step">
       <h3>{step.title}</h3>
       <p><strong>Thao tác:</strong> {step.action}</p>
+      {step.preset && <button type="button" className="btn-secondary btn-sm"
+        onClick={() => onPreset(step.preset!)}>Điền mẫu vào bản nháp</button>}
       <p><strong>Kỳ vọng:</strong> {step.expected}</p>
       <p className="row">Đối chiếu: {step.links.map(link => (
         <Destination key={link.href} href={link.href} label={link.label} />
@@ -88,9 +91,10 @@ function CheckStep({ scenarioId, step, check, workspace, onChanged }: {
   )
 }
 
-export function ScenarioGuide({ workspace, onChanged }: {
+export function ScenarioGuide({ workspace, onChanged, onPreset }: {
   workspace: WorkspaceDetail
   onChanged: () => Promise<void>
+  onPreset: (preset: string) => void
 }) {
   const [scenarios, setScenarios] = useState<Scenario[]>([])
   const [scenarioId, setScenarioId] = useState('')
@@ -127,6 +131,7 @@ export function ScenarioGuide({ workspace, onChanged }: {
         <ol className="simulator-steps">
           {selected.steps.map(step => <CheckStep key={`${selected.id}.${step.id}`}
             scenarioId={selected.id} step={step} workspace={workspace} onChanged={onChanged}
+            onPreset={onPreset}
             check={workspace.checks.find(item => item.scenario_id === selected.id && item.step_id === step.id)} />)}
         </ol>
       </>}

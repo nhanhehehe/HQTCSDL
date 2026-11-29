@@ -3,6 +3,8 @@ import type { FormEvent } from 'react'
 import { ApiError, mutationHeaders, requestJson } from '../../api/client'
 import { StateBanner } from '../../components/StateBanner'
 import { useAuth } from '../auth/AuthProvider'
+import { createPreset, normalMetrics } from './presets'
+import type { DraftMetrics, MetricDraft } from './presets'
 import type { MeasurementRecord, MetricCode, MetricStatus, QueueEntry, WorkspaceDetail } from './types'
 
 const metricFields: { code: MetricCode; label: string; unit: string }[] = [
@@ -12,19 +14,6 @@ const metricFields: { code: MetricCode; label: string; unit: string }[] = [
   { code: 'light', label: 'Ánh sáng', unit: 'lx' },
   { code: 'soilMoisture', label: 'Độ ẩm đất', unit: '%' },
 ]
-
-type MetricDraft = { value: string; status: MetricStatus }
-type DraftMetrics = Record<MetricCode, MetricDraft>
-
-function normalMetrics(): DraftMetrics {
-  return {
-    temperature: { value: '28.5', status: 'OK' },
-    airHumidity: { value: '75.24', status: 'OK' },
-    pressure: { value: '1008.42', status: 'OK' },
-    light: { value: '245.5', status: 'OK' },
-    soilMoisture: { value: '48', status: 'OK' },
-  }
-}
 
 function integer(raw: string, minimum: number, maximum: number, label: string): number {
   const value = Number(raw)
@@ -41,11 +30,12 @@ function numeric(raw: string, label: string): number {
 }
 
 export function RecordComposer({
-  workspace, nodes, onChanged,
+  workspace, nodes, onChanged, presetRequest,
 }: {
   workspace: WorkspaceDetail
   nodes: { id: string; device_id: string; name: string }[]
   onChanged: () => Promise<void>
+  presetRequest: { id: number; name: string; workspaceId: string } | null
 }) {
   const auth = useAuth()
   const [advanced, setAdvanced] = useState(false)
@@ -64,18 +54,17 @@ export function RecordComposer({
 
   useEffect(() => () => controller.current?.abort(), [])
 
+  useEffect(() => {
+    if (presetRequest?.workspaceId === workspace.id) choosePreset(presetRequest.name)
+  }, [presetRequest?.id])
+
   function choosePreset(preset: string) {
     const now = Math.floor(Date.now() / 1000)
-    setRecvTime(String(now))
-    setTNode(String(now - 2))
-    setTimeStatus(preset === 'unknown' ? 'UNKNOWN' : 'VALID')
-    const next = normalMetrics()
-    if (preset === 'zero-error') {
-      next.temperature.value = '0'
-      next.light = { value: '', status: 'READ_ERROR' }
-      next.soilMoisture = { value: '', status: 'INVALID_VALUE' }
-    }
-    setMetrics(next)
+    const draft = createPreset(preset, now)
+    setRecvTime(draft.recvTime)
+    setTNode(draft.tNode)
+    setTimeStatus(draft.timeStatus)
+    setMetrics(draft.metrics)
     setMessage('Mẫu đã điền vào bản nháp. Kiểm tra rồi bấm Thêm vào queue.')
   }
 

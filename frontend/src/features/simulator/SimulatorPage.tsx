@@ -58,6 +58,9 @@ export function SimulatorPage() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const [presetRequest, setPresetRequest] = useState<{
+    id: number; name: string; workspaceId: string
+  } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -227,9 +230,12 @@ export function SimulatorPage() {
       {workspace && selectedGateway && (
         <>
           <ScenarioGuide key={`guide-${workspace.id}`} workspace={workspace}
-            onChanged={() => refreshWorkspace(workspace.id)} />
+            onChanged={() => refreshWorkspace(workspace.id)}
+            onPreset={name => setPresetRequest(previous => ({
+              id: (previous?.id ?? 0) + 1, name, workspaceId: workspace.id,
+            }))} />
           <RecordComposer key={workspace.id} workspace={workspace} nodes={selectedGateway.nodes}
-            onChanged={() => refreshWorkspace(workspace.id)} />
+            onChanged={() => refreshWorkspace(workspace.id)} presetRequest={presetRequest} />
           <QueueView key={`queue-${workspace.id}`} workspace={workspace}
             onChanged={() => refreshWorkspace(workspace.id)} />
           <SendPanel key={`send-${workspace.id}`} workspace={workspace}
