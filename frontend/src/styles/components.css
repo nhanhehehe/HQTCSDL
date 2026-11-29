@@ -823,15 +823,63 @@
 }
 
 .health-dot-alive {
-  background: var(--color-ok-fg);
+  background: #34d399;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25);
 }
 
 .health-dot-loading {
-  background: var(--color-warn-fg);
+  background: #fbbf24;
 }
 
 .health-dot-error {
-  background: var(--color-err-fg);
+  background: #f87171;
+}
+
+/* Login Brand & Status Card */
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.login-brand-mark {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: rgba(52, 211, 153, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.36);
+  color: #34d399;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.login-brand h1 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 1.5rem;
+}
+
+.login-brand-eyebrow {
+  margin: 0 0 2px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6ee7b7;
+}
+
+.login-status-card {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  color: #d9eae2;
+}
+
+.login-status-card small {
+  color: #9ec0b0;
 }
 
 /* Time-Series Charts (FL-07 / G3-D05) */
