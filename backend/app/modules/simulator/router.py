@@ -4,10 +4,12 @@ from fastapi.responses import JSONResponse
 from app.core.errors import WebError
 from app.core.web import check_request_shape, require_json_mutation
 from app.modules.simulator.schemas import (
+    EmptyAction,
     RecordCopy,
     RecordEnqueue,
     ScenarioCheckUpdate,
     SendRequest,
+    TimeoutClockStart,
     WorkspaceCreate,
 )
 
@@ -118,5 +120,24 @@ def update_check(
         workspace_id,
         scenario_id,
         step_id,
+        body,
+    )
+
+
+@router.post("/workspaces/{workspace_id}/timeline/replay")
+def start_replay_timeline(workspace_id: str, body: EmptyAction, request: Request):
+    _mutation_guard(request)
+    return request.app.state.simulator.start_replay_timeline(
+        request.cookies.get("hq_session"), request.headers.get("x-csrf-token"), workspace_id
+    )
+
+
+@router.post("/workspaces/{workspace_id}/timeline/timeout")
+def start_timeout_clock(workspace_id: str, body: TimeoutClockStart, request: Request):
+    _mutation_guard(request)
+    return request.app.state.simulator.start_timeout_clock(
+        request.cookies.get("hq_session"),
+        request.headers.get("x-csrf-token"),
+        workspace_id,
         body,
     )

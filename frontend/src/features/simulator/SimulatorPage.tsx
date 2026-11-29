@@ -11,6 +11,7 @@ import { QueueView } from './QueueView'
 import { RecordComposer } from './RecordComposer'
 import { SendPanel } from './SendPanel'
 import { ScenarioGuide } from './ScenarioGuide'
+import { TimingPanel } from './TimingPanel'
 import type { SimulatorCapabilities, WorkspaceDetail, WorkspaceSummary } from './types'
 
 type Gateway = { id: string; gateway_id: string; name: string; farm: { id: string }; nodes: { id: string; device_id: string; name: string }[] }
@@ -229,6 +230,9 @@ export function SimulatorPage() {
       )}
       {workspace && selectedGateway && (
         <>
+          <TimingPanel key={`timing-${workspace.id}`} workspace={workspace}
+            monitoring={capabilities?.monitoring ?? 'disabled'}
+            onChanged={() => refreshWorkspace(workspace.id)} />
           <ScenarioGuide key={`guide-${workspace.id}`} workspace={workspace}
             onChanged={() => refreshWorkspace(workspace.id)}
             onPreset={name => setPresetRequest(previous => ({

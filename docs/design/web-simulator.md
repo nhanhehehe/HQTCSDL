@@ -41,7 +41,7 @@ Web API trả lỗi theo envelope hiện có: `{ "error": { "code", "message", "
 | Endpoint | Request | Response / ý nghĩa |
 | --- | --- | --- |
 | `GET /capabilities` | Không query | `SimulatorCapabilities` bên dưới; kể cả disabled vẫn yêu cầu Admin. |
-| `GET /workspaces` | `?farm_id=` tùy chọn | `{items: WorkspaceSummary[]}` chỉ của owner và generation hiện tại; workspace generation cũ có nhãn `stale`, vẫn đọc được. |
+| `GET /workspaces` | Không query | `{items: WorkspaceSummary[]}` chỉ của owner; workspace generation cũ có nhãn `stale`, vẫn đọc được. |
 | `POST /workspaces` | `{farm_id, gateway_id, name}` | `201 WorkspaceDetail`; xác minh Gateway thuộc Farm, tên 1–80 ký tự, không nhận key. |
 | `GET /workspaces/{id}` | Không query | `WorkspaceDetail` gồm queue và operation gần nhất; `404` nếu không thuộc owner. |
 | `POST /workspaces/{id}/records` | `{record, priority: "online" \| "backlog"}` | `201 QueueEntry`; record giữ nguyên các trường đã nhập. Xác thực schema hình dạng, không chấm nguồn/quyền/giá trị nghiệp vụ thay ingestion. |
@@ -49,6 +49,8 @@ Web API trả lỗi theo envelope hiện có: `{ "error": { "code", "message", "
 | `POST /workspaces/{id}/send` | `{api_key, max_batch_size: 1..50, simulate_lost_response: boolean}` | `202 SendOperation`; tạo operation trước HTTP, kết quả có thể `UNCERTAIN`. Không echo key. |
 | `GET /workspaces/{id}/operations/{operation_id}` | Không query | `SendOperation`; tải lại khi POST send timeout/mất phản hồi. |
 | `PATCH /workspaces/{id}/checks/{scenario_id}/{step_id}` | `{status: "PASS" \| "FAIL" \| "NOT_RUN", note}` | `ScenarioCheck`; nhận định của Admin, không tự suy ra từ HTTP 200. |
+| `POST /workspaces/{id}/timeline/replay` | `{}` | Lưu mốc Unix UTC vào workspace để ba mẫu replay cùng dùng sau reload. |
+| `POST /workspaces/{id}/timeline/timeout` | `{wait_seconds: 60..86400}` | Lưu thời điểm bắt đầu và T; đồng hồ UI không thay trạng thái worker. |
 
 ```ts
 type SimulatorCapabilities = {
@@ -87,6 +89,8 @@ type WorkspaceSummary = {
 type WorkspaceDetail = WorkspaceSummary & {
   pending: QueueEntry[]; quarantine: QueueEntry[]; released: QueueEntry[]
   latest_operation: SendOperation | null; checks: ScenarioCheck[]
+  timeline: {replay_anchor_epoch: number | null; timeout_started_at: string | null
+             timeout_wait_seconds: number | null}
 }
 type SendOperation = {
   id: string; workspace_id: string; state: 'IN_FLIGHT' | 'COMPLETED' | 'UNCERTAIN'

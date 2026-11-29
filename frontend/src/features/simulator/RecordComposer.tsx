@@ -60,7 +60,13 @@ export function RecordComposer({
 
   function choosePreset(preset: string) {
     const now = Math.floor(Date.now() / 1000)
-    const draft = createPreset(preset, now)
+    let draft: ReturnType<typeof createPreset>
+    try {
+      draft = createPreset(preset, now, workspace.timeline.replay_anchor_epoch)
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Không điền được mẫu.')
+      return
+    }
     setRecvTime(draft.recvTime)
     setTNode(draft.tNode)
     setTimeStatus(draft.timeStatus)

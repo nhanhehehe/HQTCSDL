@@ -16,6 +16,7 @@ from app.modules.simulator.schemas import (
     RecordEnqueue,
     ScenarioCheckUpdate,
     SendRequest,
+    TimeoutClockStart,
     WorkspaceCreate,
 )
 from app.modules.simulator.store import WorkspaceStore
@@ -565,3 +566,35 @@ def test_manual_check_is_workspace_scoped_and_survives_restart(monkeypatch, tmp_
             ScenarioCheckUpdate(status="PASS", note=""),
         )
     assert unknown.value.code == "SCENARIO_NOT_FOUND"
+
+
+def test_replay_anchor_and_timeout_clock_survive_restart(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="Timeline")
+    )
+
+    replay = service.start_replay_timeline("cookie", "csrf", workspace["id"])
+    timeout = service.start_timeout_clock(
+        "cookie", "csrf", workspace["id"], TimeoutClockStart(wait_seconds=120)
+    )
+    assert replay["replay_anchor_epoch"] == timeout["replay_anchor_epoch"]
+    assert timeout["timeout_wait_seconds"] == 120
+    assert timeout["timeout_started_at"].endswith("Z")
+
+    restarted, _ = make_service(monkeypatch, tmp_path)
+    assert restarted.get_workspace("cookie", workspace["id"])["timeline"] == timeout
+
+    newer, _ = make_service(
+        monkeypatch,
+        tmp_path,
+        settings=Settings(
+            env="test",
+            simulator_enabled=True,
+            simulator_expect_database="HQTCSDL_test",
+            dataset_generation="2",
+        ),
+    )
+    with pytest.raises(WebError) as error:
+        newer.start_replay_timeline("cookie", "csrf", workspace["id"])
+    assert error.value.code == "DATASET_GENERATION_CHANGED"

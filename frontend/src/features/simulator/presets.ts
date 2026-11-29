@@ -13,7 +13,7 @@ export function normalMetrics(): DraftMetrics {
   }
 }
 
-export function createPreset(name: string, nowSeconds: number): {
+export function createPreset(name: string, nowSeconds: number, replayAnchor?: number | null): {
   timeStatus: 'VALID' | 'UNKNOWN'
   tNode: string
   recvTime: string
@@ -28,9 +28,17 @@ export function createPreset(name: string, nowSeconds: number): {
   if (name.startsWith('temperature:')) {
     metrics.temperature.value = name.slice('temperature:'.length)
   }
+  let tNode = nowSeconds - (name === 'late' ? 30 : 2)
+  if (name.startsWith('replay:')) {
+    if (replayAnchor == null) throw new Error('Lưu mốc replay trước khi điền mẫu.')
+    const offset = name === 'replay:later' ? 2 : name === 'replay:late' ? 1 : 0
+    tNode = replayAnchor + offset
+    metrics.temperature.value = name === 'replay:first' ? '25'
+      : name === 'replay:later' ? '35' : '17'
+  }
   return {
     timeStatus: name === 'unknown' ? 'UNKNOWN' : 'VALID',
-    tNode: String(nowSeconds - (name === 'late' ? 30 : 2)),
+    tNode: String(tNode),
     recvTime: String(nowSeconds),
     metrics,
   }

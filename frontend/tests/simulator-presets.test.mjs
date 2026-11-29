@@ -34,3 +34,17 @@ test('UNKNOWN, late and threshold presets only produce draft data', () => {
     assert.equal(preset.metrics.airHumidity.value, '75.24')
   }
 })
+
+test('replay presets reuse a stored anchor with ordered event times', () => {
+  assert.throws(() => createPreset('replay:first', 1_700_000_100), /Lưu mốc replay/)
+  const first = createPreset('replay:first', 1_700_000_100, 1_700_000_000)
+  const later = createPreset('replay:later', 1_700_000_100, 1_700_000_000)
+  const late = createPreset('replay:late', 1_700_000_100, 1_700_000_000)
+  assert.deepEqual([first.tNode, late.tNode, later.tNode], [
+    '1700000000', '1700000001', '1700000002',
+  ])
+  assert.equal(first.recvTime, late.recvTime)
+  assert.deepEqual([first, late, later].map(item => item.metrics.temperature.value), [
+    '25', '17', '35',
+  ])
+})

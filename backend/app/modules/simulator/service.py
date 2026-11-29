@@ -118,6 +118,14 @@ class SimulatorService:
             "released": data["released"],
             "latest_operation": data["operations"][-1] if data["operations"] else None,
             "checks": data["checks"],
+            "timeline": data.get(
+                "timeline",
+                {
+                    "replay_anchor_epoch": None,
+                    "timeout_started_at": None,
+                    "timeout_wait_seconds": None,
+                },
+            ),
         }
 
     def get_workspace(self, cookie, workspace_id):
@@ -154,6 +162,11 @@ class SimulatorService:
                 "released": [],
                 "operations": [],
                 "checks": [],
+                "timeline": {
+                    "replay_anchor_epoch": None,
+                    "timeout_started_at": None,
+                    "timeout_wait_seconds": None,
+                },
             },
         )
         return self._detail(data)
@@ -367,3 +380,31 @@ class SimulatorService:
 
         self.store.update(workspace_id, owner, save)
         return check
+
+    def start_replay_timeline(self, cookie, csrf, workspace_id):
+        owner = self._ready(cookie, csrf, mutation=True)
+        anchor = int(datetime.now(UTC).timestamp()) - 5
+
+        def save(data):
+            if data["dataset_generation"] != self.settings.dataset_generation:
+                raise WebError(409, "DATASET_GENERATION_CHANGED", "Workspace thuộc generation cũ")
+            data.setdefault("timeline", {})["replay_anchor_epoch"] = anchor
+            data["updated_at"] = _now()
+
+        data = self.store.update(workspace_id, owner, save)
+        return self._detail(data)["timeline"]
+
+    def start_timeout_clock(self, cookie, csrf, workspace_id, body):
+        owner = self._ready(cookie, csrf, mutation=True)
+        started_at = _now()
+
+        def save(data):
+            if data["dataset_generation"] != self.settings.dataset_generation:
+                raise WebError(409, "DATASET_GENERATION_CHANGED", "Workspace thuộc generation cũ")
+            timeline = data.setdefault("timeline", {})
+            timeline["timeout_started_at"] = started_at
+            timeline["timeout_wait_seconds"] = body.wait_seconds
+            data["updated_at"] = started_at
+
+        data = self.store.update(workspace_id, owner, save)
+        return self._detail(data)["timeline"]

@@ -167,3 +167,18 @@ class ScenarioCheckUpdate(WebModel):
         if len(value) > 500:
             raise ValueError("Scenario note must be at most 500 characters")
         return value
+
+
+class EmptyAction(WebModel):
+    pass
+
+
+class TimeoutClockStart(WebModel):
+    wait_seconds: int
+
+    @field_validator("wait_seconds")
+    @classmethod
+    def valid_wait(cls, value: int) -> int:
+        if not 60 <= value <= 86_400:
+            raise ValueError("wait_seconds must be between 60 and 86400")
+        return value

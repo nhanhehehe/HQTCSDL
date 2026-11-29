@@ -59,6 +59,7 @@ function CheckStep({ scenarioId, step, check, workspace, onChanged, onPreset }: 
       <h3>{step.title}</h3>
       <p><strong>Thao tác:</strong> {step.action}</p>
       {step.preset && <button type="button" className="btn-secondary btn-sm"
+        disabled={step.preset.startsWith('replay:') && workspace.timeline.replay_anchor_epoch === null}
         onClick={() => onPreset(step.preset!)}>Điền mẫu vào bản nháp</button>}
       <p><strong>Kỳ vọng:</strong> {step.expected}</p>
       <p className="row">Đối chiếu: {step.links.map(link => (

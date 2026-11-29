@@ -27,6 +27,11 @@ export type WorkspaceDetail = WorkspaceSummary & {
   released: QueueEntry[]
   latest_operation: SendOperation | null
   checks: ScenarioCheck[]
+  timeline: {
+    replay_anchor_epoch: number | null
+    timeout_started_at: string | null
+    timeout_wait_seconds: number | null
+  }
 }
 
 export type SendOperation = {
