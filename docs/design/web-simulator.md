@@ -45,7 +45,7 @@ Web API trả lỗi theo envelope hiện có: `{ "error": { "code", "message", "
 | `POST /workspaces` | `{farm_id, gateway_id, name}` | `201 WorkspaceDetail`; xác minh Gateway thuộc Farm, tên 1–80 ký tự, không nhận key. |
 | `GET /workspaces/{id}` | Không query | `WorkspaceDetail` gồm queue và operation gần nhất; `404` nếu không thuộc owner. |
 | `POST /workspaces/{id}/records` | `{record, priority: "online" \| "backlog"}` | `201 QueueEntry`; record giữ nguyên các trường đã nhập. Xác thực schema hình dạng, không chấm nguồn/quyền/giá trị nghiệp vụ thay ingestion. |
-| `POST /workspaces/{id}/records/{entry_id}/copies` | `{mode: "identical" \| "conflict", patch?: {measurements?...}}` | `201 QueueEntry`; bản identical là deep copy nguyên record, conflict yêu cầu thay đổi có chủ đích, giữ `device_id/boot_id/seq`. Có thể copy từ lịch sử released/quarantine. |
+| `POST /workspaces/{id}/records/{entry_id}/copies` | `{mode: "identical" \| "conflict", patch?: {measurements: {temperature?: Metric, ...}}}` | `201 QueueEntry`; bản identical là deep copy nguyên record, conflict thay đúng một metric và giữ `device_id/boot_id/seq`. Có thể copy từ pending/released/quarantine. |
 | `POST /workspaces/{id}/send` | `{api_key, max_batch_size: 1..50, simulate_lost_response: boolean}` | `202 SendOperation`; tạo operation trước HTTP, kết quả có thể `UNCERTAIN`. Không echo key. |
 | `GET /workspaces/{id}/operations/{operation_id}` | Không query | `SendOperation`; tải lại khi POST send timeout/mất phản hồi. |
 | `PATCH /workspaces/{id}/checks/{scenario_id}/{step_id}` | `{status: "PASS" \| "FAIL" \| "NOT_RUN", note}` | `ScenarioCheck`; nhận định của Admin, không tự suy ra từ HTTP 200. |

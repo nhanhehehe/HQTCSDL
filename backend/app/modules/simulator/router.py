@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.errors import WebError
 from app.core.web import check_request_shape, require_json_mutation
-from app.modules.simulator.schemas import RecordEnqueue, SendRequest, WorkspaceCreate
+from app.modules.simulator.schemas import RecordCopy, RecordEnqueue, SendRequest, WorkspaceCreate
 
 router = APIRouter(prefix="/api/v1/simulator", tags=["simulator"])
 
@@ -76,3 +76,16 @@ def get_operation(workspace_id: str, operation_id: str, request: Request):
     return request.app.state.simulator.get_operation(
         request.cookies.get("hq_session"), workspace_id, operation_id
     )
+
+
+@router.post("/workspaces/{workspace_id}/records/{entry_id}/copies")
+def copy_record(workspace_id: str, entry_id: str, body: RecordCopy, request: Request):
+    _mutation_guard(request)
+    result = request.app.state.simulator.copy_record(
+        request.cookies.get("hq_session"),
+        request.headers.get("x-csrf-token"),
+        workspace_id,
+        entry_id,
+        body,
+    )
+    return JSONResponse(result, status_code=201)

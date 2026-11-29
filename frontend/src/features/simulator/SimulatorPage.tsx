@@ -227,7 +227,8 @@ export function SimulatorPage() {
         <>
           <RecordComposer key={workspace.id} workspace={workspace} nodes={selectedGateway.nodes}
             onChanged={() => refreshWorkspace(workspace.id)} />
-          <QueueView workspace={workspace} />
+          <QueueView key={`queue-${workspace.id}`} workspace={workspace}
+            onChanged={() => refreshWorkspace(workspace.id)} />
           <SendPanel key={`send-${workspace.id}`} workspace={workspace}
             onChanged={() => refreshWorkspace(workspace.id)} />
         </>

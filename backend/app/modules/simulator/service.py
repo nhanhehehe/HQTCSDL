@@ -1,5 +1,6 @@
 """Authenticated and DB-gated workspace operations."""
 
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -292,3 +293,45 @@ class SimulatorService:
             if operation["id"] == operation_id:
                 return operation
         raise WebError(404, "OPERATION_NOT_FOUND", "Không tìm thấy operation")
+
+    def copy_record(self, cookie, csrf, workspace_id, entry_id, body):
+        owner = self._ready(cookie, csrf, mutation=True)
+        now = _now()
+        copied = None
+
+        def add_copy(data):
+            nonlocal copied
+            if data["dataset_generation"] != self.settings.dataset_generation:
+                raise WebError(409, "DATASET_GENERATION_CHANGED", "Workspace thuộc generation cũ")
+            if len(data["pending"]) + len(data["quarantine"]) >= MAX_QUEUE_ENTRIES:
+                raise WebError(409, "WORKSPACE_LIMIT_REACHED", "Queue đã đạt giới hạn")
+            source = next(
+                (
+                    item
+                    for kind in ("pending", "quarantine", "released")
+                    for item in data[kind]
+                    if item["entry_id"] == entry_id
+                ),
+                None,
+            )
+            if source is None:
+                raise WebError(404, "RECORD_NOT_FOUND", "Không tìm thấy bản đo")
+            record = deepcopy(source["record"])
+            if body.mode == "conflict":
+                for code, metric in body.patch.measurements.items():
+                    record["measurements"][code] = metric.model_dump()
+                if record == source["record"]:
+                    raise WebError(400, "INPUT_INVALID", "Bản xung đột phải khác nội dung gốc")
+            copied = {
+                "entry_id": uuid4().hex,
+                "priority": source["priority"],
+                "record": record,
+                "attempts": 0,
+                "state": "pending",
+                "created_at": now,
+            }
+            data["pending"].append(copied)
+            data["updated_at"] = now
+
+        self.store.update(workspace_id, owner, add_copy)
+        return copied

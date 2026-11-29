@@ -11,7 +11,7 @@ from app.core.config import Settings
 from app.core.errors import WebError
 from app.main import create_app
 from app.modules.simulator import service as simulator_service
-from app.modules.simulator.schemas import RecordEnqueue, SendRequest, WorkspaceCreate
+from app.modules.simulator.schemas import RecordCopy, RecordEnqueue, SendRequest, WorkspaceCreate
 from app.modules.simulator.store import WorkspaceStore
 
 
@@ -470,3 +470,59 @@ def test_request_level_http_errors_keep_every_record_pending(
     assert operation["retry_after_seconds"] == retry_after
     assert operation["records"] == []
     assert service.get_workspace("cookie", workspace["id"])["pending"] == [entry]
+
+
+def test_identical_and_conflict_copies_preserve_identity(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    workspace = service.create_workspace(
+        "cookie", "csrf", WorkspaceCreate(farm_id="7", gateway_id="9", name="Copies")
+    )
+    original = service.enqueue_record(
+        "cookie",
+        "csrf",
+        workspace["id"],
+        RecordEnqueue.model_validate({"record": sample_record()}),
+    )
+    identical = service.copy_record(
+        "cookie",
+        "csrf",
+        workspace["id"],
+        original["entry_id"],
+        RecordCopy(mode="identical"),
+    )
+    assert identical["entry_id"] != original["entry_id"]
+    assert identical["record"] == original["record"]
+
+    conflict = service.copy_record(
+        "cookie",
+        "csrf",
+        workspace["id"],
+        original["entry_id"],
+        RecordCopy.model_validate(
+            {
+                "mode": "conflict",
+                "patch": {"measurements": {"temperature": {"status": "OK", "value": 35}}},
+            }
+        ),
+    )
+    assert conflict["record"]["device_id"] == original["record"]["device_id"]
+    assert conflict["record"]["boot_id"] == original["record"]["boot_id"]
+    assert conflict["record"]["seq"] == original["record"]["seq"]
+    assert conflict["record"]["measurements"]["temperature"]["value"] == 35
+    assert service.get_workspace("cookie", workspace["id"])["pending"][0] == original
+
+    with pytest.raises(WebError) as unchanged:
+        service.copy_record(
+            "cookie",
+            "csrf",
+            workspace["id"],
+            original["entry_id"],
+            RecordCopy.model_validate(
+                {
+                    "mode": "conflict",
+                    "patch": {"measurements": {"temperature": {"status": "OK", "value": 0}}},
+                }
+            ),
+        )
+    assert unchanged.value.code == "INPUT_INVALID"
+    assert len(service.get_workspace("cookie", workspace["id"])["pending"]) == 3

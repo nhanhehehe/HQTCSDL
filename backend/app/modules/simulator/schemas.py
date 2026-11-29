@@ -129,3 +129,29 @@ class SendRequest(WebModel):
         if not raw or len(raw) > 256 or not raw.isascii() or any(ord(char) < 33 for char in raw):
             raise ValueError("api_key must be a non-empty printable ASCII token")
         return value
+
+
+class ConflictPatch(WebModel):
+    measurements: dict[
+        Literal["temperature", "airHumidity", "pressure", "light", "soilMoisture"], MetricDraft
+    ]
+
+    @field_validator("measurements")
+    @classmethod
+    def one_metric(cls, value: dict) -> dict:
+        if len(value) != 1:
+            raise ValueError("Change exactly one metric for a conflict")
+        return value
+
+
+class RecordCopy(WebModel):
+    mode: Literal["identical", "conflict"]
+    patch: ConflictPatch | None = None
+
+    @model_validator(mode="after")
+    def consistent_patch(self):
+        if self.mode == "identical" and self.patch is not None:
+            raise ValueError("Identical copy cannot have a patch")
+        if self.mode == "conflict" and self.patch is None:
+            raise ValueError("Conflict copy requires a metric patch")
+        return self
