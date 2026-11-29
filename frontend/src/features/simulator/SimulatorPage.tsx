@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import { ApiError, getJson, mutationHeaders, requestJson } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { StateBanner } from '../../components/StateBanner'
-import { fetchAllActivePages } from '../areas/loader'
 import type { FarmView } from '../areas/types'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueView } from './QueueView'
@@ -16,6 +15,20 @@ import type { SimulatorCapabilities, WorkspaceDetail, WorkspaceSummary } from '.
 
 type Gateway = { id: string; gateway_id: string; name: string; farm: { id: string }; nodes: { id: string; device_id: string; name: string }[] }
 type Page<T> = { items: T[]; next_cursor: string | null }
+
+async function loadFarms(signal: AbortSignal): Promise<FarmView[]> {
+  const result: FarmView[] = []
+  let cursor: string | null = null
+  do {
+    const query = new URLSearchParams({ status: 'ALL', page_size: '100' })
+    if (cursor) query.set('cursor', cursor)
+    const page: Page<FarmView> = await getJson(`/api/v1/farms?${query}`, signal)
+    result.push(...page.items)
+    cursor = page.next_cursor
+  } while (cursor && !signal.aborted)
+  // Workspace đã lưu trữ vẫn cần mở lại để xem queue và ghi nhận ca vòng đời.
+  return result
+}
 
 async function loadGateways(signal: AbortSignal): Promise<Gateway[]> {
   const result: Gateway[] = []
@@ -73,7 +86,7 @@ export function SimulatorPage() {
         setCapabilities(caps)
         if (!caps.enabled) return
         const [nextFarms, nextGateways, listed] = await Promise.all([
-          fetchAllActivePages<FarmView>('/api/v1/farms', controller.signal),
+          loadFarms(controller.signal),
           loadGateways(controller.signal),
           getJson<{ items: WorkspaceSummary[] }>('/api/v1/simulator/workspaces', controller.signal),
         ])
@@ -193,7 +206,9 @@ export function SimulatorPage() {
             <label>Farm của Simulator
               <select value={farmId} onChange={event => selectFarm(event.target.value)}>
                 <option value="">Chọn Farm</option>
-                {farms.map(farm => <option key={farm.id} value={farm.id}>{farm.code} · {farm.name}</option>)}
+                {farms.map(farm => <option key={farm.id} value={farm.id}>
+                  {farm.code} · {farm.name}{farm.archived_at ? ' · đã lưu trữ' : ''}
+                </option>)}
               </select>
             </label>
             <label>Gateway
@@ -222,7 +237,7 @@ export function SimulatorPage() {
               <h3>{workspace.name}</h3>
               <p>Gateway cố định: <strong>{workspace.gateway_code}</strong>. Pending: {workspace.counts.pending}, cách ly: {workspace.counts.quarantine}, đã release: {workspace.counts.released}.</p>
               {workspace.stale && <StateBanner tone="warn" message="Generation đã đổi. Workspace này chỉ để xem; hãy tạo workspace mới để gửi." />}
-              <p className="muted">Workspace và Gateway này được giữ nguyên qua những lần tải lại hoặc đăng nhập.</p>
+              <p className="muted">Workspace và queue được lưu trên Backend. Sau khi tải lại hoặc đăng nhập, chọn lại workspace để tiếp tục.</p>
             </div>
           )}
           <p><Link to="/devices">Mở Thiết bị & Khóa</Link> để chuẩn bị Gateway/Node; <Link to="/areas">mở Farm & Zone</Link> để kiểm tra nguồn.</p>

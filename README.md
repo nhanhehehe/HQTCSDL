@@ -166,7 +166,7 @@ HQ_DATASET_GENERATION=1
 
 Mỗi lượt: điền bản nháp đủ năm đại lượng → xác nhận thêm queue → gửi một batch → xem HTTP và ACK2 của **từng item** → đối chiếu trên Dashboard, Dữ liệu đo, Giám sát hoặc Cảnh báo rồi tự đánh dấu Đạt/Lỗi. `STORED` và `ALREADY_EXISTS` có ý nghĩa khác nhau; HTTP 200 riêng lẻ không chứng minh toàn batch đạt. Khi response chưa rõ, tải lại operation và queue trước khi chủ động gửi lại nguyên bản. Workspace, queue, checks, mốc replay và đồng hồ được lưu dưới `backend/.simulator/workspaces/` (Git ignore), gắn với Admin, Gateway và `HQ_DATASET_GENERATION`; đổi Gateway tạo workspace khác.
 
-Hướng dẫn chi tiết từng ca, cách giữ tab Báo cáo để kiểm CSV snapshot, bước archive/restore và lệnh kiểm thử ở [docs/agent/test.md](docs/agent/test.md). CLI cũ trong [tools/README.md](tools/README.md) vẫn dùng queue riêng.
+Hướng dẫn chi tiết từng ca, cách giữ tab Báo cáo để kiểm CSV snapshot, bước archive/restore và lệnh kiểm thử ở [docs/agent/test.md](docs/agent/test.md). [Báo cáo kiểm chứng web](docs/web-simulator-validation.md) ghi rõ ca đã chạy và điều kiện còn thiếu cho SQL/Edge. CLI cũ trong [tools/README.md](tools/README.md) vẫn dùng queue riêng.
 
 ## Tạo dữ liệu demo để thử Dashboard / Report
 

@@ -167,6 +167,123 @@ def test_simulator_routes_keep_session_origin_and_client_guards():
         )
 
 
+def test_web_routes_restore_workspace_timeline_and_checks(monkeypatch, tmp_path):
+    settings = Settings(
+        env="test",
+        simulator_enabled=True,
+        simulator_expect_database="HQTCSDL_test",
+        web_origin="http://127.0.0.1:5173",
+    )
+    service, _ = make_service(monkeypatch, tmp_path, settings=settings)
+    app = create_app(settings)
+    app.state.simulator = service
+    headers = {
+        "Origin": settings.web_origin,
+        "X-HQ-Client": "web",
+        "X-CSRF-Token": "csrf",
+    }
+
+    with TestClient(app) as client:
+        client.cookies.set("hq_session", "cookie")
+        response = client.post(
+            "/api/v1/simulator/workspaces",
+            headers=headers,
+            json={"farm_id": "7", "gateway_id": "9", "name": "Web API"},
+        )
+        assert response.status_code == 201
+        assert response.headers["Cache-Control"] == "no-store"
+        workspace_id = response.json()["id"]
+
+        queued = client.post(
+            f"/api/v1/simulator/workspaces/{workspace_id}/records",
+            headers=headers,
+            json={"record": sample_record(), "priority": "online"},
+        )
+        assert queued.status_code == 201
+        assert queued.json()["record"]["seq"] == 1
+
+        replay = client.post(
+            f"/api/v1/simulator/workspaces/{workspace_id}/timeline/replay",
+            headers=headers,
+            json={},
+        )
+        assert replay.status_code == 200
+        assert isinstance(replay.json()["replay_anchor_epoch"], int)
+        timeout = client.post(
+            f"/api/v1/simulator/workspaces/{workspace_id}/timeline/timeout",
+            headers=headers,
+            json={"wait_seconds": 60},
+        )
+        assert timeout.status_code == 200
+        assert timeout.json()["timeout_wait_seconds"] == 60
+
+        checked = client.patch(
+            f"/api/v1/simulator/workspaces/{workspace_id}/checks/report/snapshot",
+            headers=headers,
+            json={"status": "NOT_RUN", "note": "Chờ SQL test"},
+        )
+        assert checked.status_code == 200
+        assert checked.json()["note"] == "Chờ SQL test"
+
+        restored = client.get(f"/api/v1/simulator/workspaces/{workspace_id}")
+        assert restored.status_code == 200
+        assert restored.json()["pending"][0]["entry_id"] == queued.json()["entry_id"]
+        assert restored.json()["timeline"] == timeout.json()
+        assert restored.json()["checks"] == [checked.json()]
+
+        catalog = client.get("/api/v1/simulator/scenarios")
+        assert catalog.status_code == 200
+        assert {item["id"] for item in catalog.json()["items"]} >= {"report", "lifecycle"}
+
+        real_client = simulator_service.GatewaySimulatorClient
+
+        def acknowledge(_request):
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "index": 0,
+                            "device_id": "NODE-TEST",
+                            "boot_id": 100,
+                            "seq": 1,
+                            "status": "STORED",
+                            "ack": True,
+                        }
+                    ]
+                },
+            )
+
+        monkeypatch.setattr(
+            simulator_service,
+            "GatewaySimulatorClient",
+            lambda **kwargs: real_client(**kwargs, transport=httpx.MockTransport(acknowledge)),
+        )
+        sent = client.post(
+            f"/api/v1/simulator/workspaces/{workspace_id}/send",
+            headers=headers,
+            json={"api_key": "route-secret-key", "max_batch_size": 1},
+        )
+        assert sent.status_code == 202
+        operation = sent.json()
+        assert operation["records"][0]["status"] == "STORED"
+        assert "route-secret-key" not in sent.text
+
+        fetched = client.get(
+            f"/api/v1/simulator/workspaces/{workspace_id}/operations/{operation['id']}"
+        )
+        assert fetched.status_code == 200
+        assert fetched.json() == operation
+
+        restarted, _ = make_service(monkeypatch, tmp_path, settings=settings)
+        app.state.simulator = restarted
+        after_restart = client.get(f"/api/v1/simulator/workspaces/{workspace_id}").json()
+        assert after_restart["pending"] == []
+        assert after_restart["released"][0]["entry_id"] == queued.json()["entry_id"]
+        assert after_restart["latest_operation"] == operation
+        assert "route-secret-key" not in next(tmp_path.glob("*.json")).read_text(encoding="utf-8")
+
+
 def sample_record():
     return {
         "device_id": "NODE-TEST",
