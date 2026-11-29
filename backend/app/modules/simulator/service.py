@@ -1,0 +1,153 @@
+"""Authenticated and DB-gated workspace operations."""
+
+from datetime import UTC, datetime
+from pathlib import Path
+
+from sqlalchemy import text
+
+from app.core.config import BACKEND_DIR
+from app.core.errors import WebError
+from app.core.web import web_session_transaction
+from app.modules.simulator.store import WorkspaceStore
+
+EXPECTED_SCHEMA_REVISION = "e7c4b6a10d53"
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class SimulatorService:
+    def __init__(self, database, settings, worker, root: Path | None = None):
+        self.database = database
+        self.settings = settings
+        self.worker = worker
+        self.store = WorkspaceStore(root or BACKEND_DIR / ".simulator" / "workspaces")
+
+    def _context(self, cookie: str | None, csrf: str | None = None, *, mutation: bool = False):
+        # Chỉ giữ phiên SQL trong lúc xác minh. File và HTTP ingestion nằm ngoài transaction.
+        with web_session_transaction(
+            self.database,
+            self.settings,
+            cookie,
+            csrf,
+            require_csrf=mutation,
+            lock_session=False,
+        ) as (session, auth):
+            name = session.execute(text("SELECT DB_NAME()")).scalar_one()
+            reason = "READY"
+            revision = None
+            if not self.settings.simulator_enabled:
+                reason = "FLAG_DISABLED"
+            elif self.settings.env != "test":
+                reason = "WRONG_ENV"
+            elif (
+                not self.settings.simulator_expect_database
+                or name != self.settings.simulator_expect_database
+            ):
+                reason = "DB_MISMATCH"
+            else:
+                try:
+                    revision = session.execute(
+                        text("SELECT version_num FROM dbo.alembic_version")
+                    ).scalar_one()
+                except Exception:
+                    reason = "SCHEMA_MISMATCH"
+                if revision != EXPECTED_SCHEMA_REVISION:
+                    reason = "SCHEMA_MISMATCH"
+            return str(auth["admin_id"]), {
+                "enabled": reason == "READY",
+                "reason": reason,
+                "database_name": name,
+                "schema_revision": revision,
+                "dataset_generation": self.settings.dataset_generation,
+                "monitoring": self.worker.health_status(),
+            }
+
+    def capabilities(self, cookie):
+        return self._context(cookie)[1]
+
+    def _ready(self, cookie, csrf=None, *, mutation=False):
+        owner, capabilities = self._context(cookie, csrf, mutation=mutation)
+        if not capabilities["enabled"]:
+            raise WebError(503, "SIMULATOR_UNAVAILABLE", "Simulator chưa sẵn sàng")
+        return owner
+
+    def list_workspaces(self, cookie):
+        owner = self._ready(cookie)
+        items = []
+        for data in self.store.list(owner):
+            items.append(self._summary(data))
+        return {"items": items}
+
+    def _summary(self, data):
+        return {
+            **{
+                key: data[key]
+                for key in (
+                    "id",
+                    "name",
+                    "farm_id",
+                    "gateway_id",
+                    "gateway_code",
+                    "owner_admin_id",
+                    "dataset_generation",
+                    "created_at",
+                    "updated_at",
+                )
+            },
+            "stale": data["dataset_generation"] != self.settings.dataset_generation,
+            "counts": {
+                "pending": len(data["pending"]),
+                "quarantine": len(data["quarantine"]),
+                "released": len(data["released"]),
+            },
+        }
+
+    def _detail(self, data):
+        return {
+            **self._summary(data),
+            "pending": data["pending"],
+            "quarantine": data["quarantine"],
+            "released": data["released"],
+            "latest_operation": data["operations"][-1] if data["operations"] else None,
+            "checks": data["checks"],
+        }
+
+    def get_workspace(self, cookie, workspace_id):
+        owner = self._ready(cookie)
+        return self._detail(self.store.get(workspace_id, owner))
+
+    def create_workspace(self, cookie, csrf, body):
+        owner = self._ready(cookie, csrf, mutation=True)
+        with web_session_transaction(self.database, self.settings, cookie) as (session, _):
+            gateway = (
+                session.execute(
+                    text("SELECT gateway_code, farm_id FROM dbo.Gateway WHERE gateway_id = :id"),
+                    {"id": int(body.gateway_id)},
+                )
+                .mappings()
+                .first()
+            )
+            if gateway is None or str(gateway["farm_id"]) != body.farm_id:
+                raise WebError(404, "GATEWAY_NOT_FOUND", "Gateway không thuộc Farm")
+            gateway_code = str(gateway["gateway_code"])
+        now = _now()
+        data = self.store.create(
+            owner,
+            {
+                "name": body.name,
+                "farm_id": body.farm_id,
+                "gateway_id": body.gateway_id,
+                "gateway_code": gateway_code,
+                "dataset_generation": self.settings.dataset_generation,
+                "created_at": now,
+                "updated_at": now,
+                "pending": [],
+                "quarantine": [],
+                "released": [],
+                "operations": [],
+                "checks": [],
+            },
+        )
+        return self._detail(data)

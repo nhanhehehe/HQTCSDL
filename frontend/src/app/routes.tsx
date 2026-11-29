@@ -10,6 +10,7 @@ import { AlertDetailPage } from '../features/alerts/AlertDetailPage'
 import { AlertsPage } from '../features/alerts/AlertsPage'
 import { MonitoringPage } from '../features/monitoring/MonitoringPage'
 import { ReportsPage } from '../features/reports/ReportsPage'
+import { SimulatorPage } from '../features/simulator/SimulatorPage'
 import { DEFAULT_AUTHENTICATED_ROUTE, resolveAuthView } from './navigation'
 import { OperationalFarmProvider, OperationalFarmSelector } from './OperationalFarmContext'
 
@@ -25,6 +26,7 @@ function AuthenticatedRoutes() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/measurements" element={<MeasurementsPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/simulator" element={<SimulatorPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/alerts/:id" element={<AlertDetailPage />} />

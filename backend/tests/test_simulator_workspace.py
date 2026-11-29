@@ -1,0 +1,158 @@
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from app.core.config import Settings
+from app.core.errors import WebError
+from app.main import create_app
+from app.modules.simulator import service as simulator_service
+from app.modules.simulator.schemas import WorkspaceCreate
+from app.modules.simulator.store import WorkspaceStore
+
+
+class FakeWorker:
+    def health_status(self):
+        return "running"
+
+
+class FakeResult:
+    def __init__(self, value):
+        self.value = value
+
+    def scalar_one(self):
+        return self.value
+
+    def mappings(self):
+        return self
+
+    def first(self):
+        return self.value
+
+
+class FakeSession:
+    def __init__(self, *, database_name="HQTCSDL_test", revision="e7c4b6a10d53"):
+        self.database_name = database_name
+        self.revision = revision
+
+    def execute(self, query, params=None):
+        statement = str(query)
+        if "DB_NAME()" in statement:
+            return FakeResult(self.database_name)
+        if "alembic_version" in statement:
+            return FakeResult(self.revision)
+        if "dbo.Gateway" in statement and params == {"id": 9}:
+            return FakeResult({"gateway_code": "GW-TEST", "farm_id": 7})
+        raise AssertionError(f"Unexpected SQL: {statement}")
+
+
+def make_service(monkeypatch, root: Path, *, settings=None, session=None):
+    settings = settings or Settings(
+        env="test", simulator_enabled=True, simulator_expect_database="HQTCSDL_test"
+    )
+    captured = []
+
+    @contextmanager
+    def transaction(_database, _settings, _cookie, _csrf=None, **kwargs):
+        captured.append(kwargs)
+        yield session or FakeSession(), {"admin_id": 42}
+
+    monkeypatch.setattr(simulator_service, "web_session_transaction", transaction)
+    return simulator_service.SimulatorService(None, settings, FakeWorker(), root), captured
+
+
+def test_capabilities_verify_runtime_database_and_schema(monkeypatch, tmp_path):
+    service, calls = make_service(monkeypatch, tmp_path)
+    result = service.capabilities("session-cookie")
+    assert result == {
+        "enabled": True,
+        "reason": "READY",
+        "database_name": "HQTCSDL_test",
+        "schema_revision": "e7c4b6a10d53",
+        "dataset_generation": "1",
+        "monitoring": "running",
+    }
+    assert calls[0]["require_csrf"] is False
+
+    mismatch, _ = make_service(
+        monkeypatch, tmp_path, session=FakeSession(database_name="HQTCSDL_local")
+    )
+    assert mismatch.capabilities("session-cookie")["reason"] == "DB_MISMATCH"
+    with pytest.raises(WebError) as error:
+        mismatch.list_workspaces("session-cookie")
+    assert error.value.code == "SIMULATOR_UNAVAILABLE"
+    assert not list(tmp_path.glob("*.json"))
+
+
+def test_workspace_create_requires_csrf_and_is_owned_by_session(monkeypatch, tmp_path):
+    service, calls = make_service(monkeypatch, tmp_path)
+    body = WorkspaceCreate(farm_id="7", gateway_id="9", name="  Ca ACK2  ")
+
+    created = service.create_workspace("session-cookie", "csrf-value", body)
+
+    assert calls[0]["require_csrf"] is True
+    assert created["name"] == "Ca ACK2"
+    assert created["owner_admin_id"] == "42"
+    assert created["gateway_code"] == "GW-TEST"
+    assert service.get_workspace("session-cookie", created["id"])["id"] == created["id"]
+    assert service.list_workspaces("session-cookie")["items"][0]["id"] == created["id"]
+    assert "csrf-value" not in next(tmp_path.glob("*.json")).read_text(encoding="utf-8")
+
+    with pytest.raises(WebError) as error:
+        service.store.get(created["id"], "different-admin")
+    assert error.value.code == "WORKSPACE_NOT_FOUND"
+
+
+def test_generation_change_keeps_workspace_readable_but_marks_stale(monkeypatch, tmp_path):
+    service, _ = make_service(monkeypatch, tmp_path)
+    created = service.create_workspace(
+        "session-cookie", "csrf-value", WorkspaceCreate(farm_id="7", gateway_id="9", name="A")
+    )
+    newer, _ = make_service(
+        monkeypatch,
+        tmp_path,
+        settings=Settings(
+            env="test",
+            simulator_enabled=True,
+            simulator_expect_database="HQTCSDL_test",
+            dataset_generation="2",
+        ),
+    )
+    assert newer.get_workspace("session-cookie", created["id"])["stale"] is True
+
+
+def test_store_rejects_path_escape_and_invalid_simulator_target(tmp_path):
+    store = WorkspaceStore(tmp_path)
+    with pytest.raises(WebError) as error:
+        store.get("../outside", "42")
+    assert error.value.code == "WORKSPACE_NOT_FOUND"
+
+    with pytest.raises(ValidationError):
+        Settings(simulator_ingestion_base_url="https://example.com:8000")
+    with pytest.raises(ValidationError):
+        Settings(simulator_ingestion_base_url="http://127.0.0.1:8000/other")
+
+
+def test_simulator_routes_keep_session_origin_and_client_guards():
+    app = create_app(Settings(web_origin="http://127.0.0.1:5173"))
+    with TestClient(app) as client:
+        assert client.get("/api/v1/simulator/capabilities").status_code == 401
+        payload = {"farm_id": "7", "gateway_id": "9", "name": "A"}
+        path = "/api/v1/simulator/workspaces"
+        assert client.post(path, json=payload).json()["error"]["code"] == "CSRF_INVALID"
+        assert (
+            client.post(path, json=payload, headers={"Origin": "http://127.0.0.1:5173"}).json()[
+                "error"
+            ]["code"]
+            == "CSRF_INVALID"
+        )
+        assert (
+            client.post(
+                path,
+                json=payload,
+                headers={"Origin": "http://127.0.0.1:5173", "X-HQ-Client": "web"},
+            ).json()["error"]["code"]
+            == "SESSION_INVALID"
+        )

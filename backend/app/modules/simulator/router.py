@@ -1,0 +1,47 @@
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from app.core.errors import WebError
+from app.core.web import check_request_shape, require_json_mutation
+from app.modules.simulator.schemas import WorkspaceCreate
+
+router = APIRouter(prefix="/api/v1/simulator", tags=["simulator"])
+
+
+def _mutation_guard(request: Request) -> None:
+    require_json_mutation(request)
+    if request.headers.get("x-hq-client") != "web":
+        raise WebError(403, "CSRF_INVALID", "Client không hợp lệ")
+
+
+@router.get("/capabilities")
+def capabilities(request: Request):
+    check_request_shape(request, set())
+    return request.app.state.simulator.capabilities(request.cookies.get("hq_session"))
+
+
+@router.get("/workspaces")
+def list_workspaces(request: Request):
+    check_request_shape(request, set())
+    return request.app.state.simulator.list_workspaces(request.cookies.get("hq_session"))
+
+
+@router.post("/workspaces")
+def create_workspace(body: WorkspaceCreate, request: Request):
+    _mutation_guard(request)
+    result = request.app.state.simulator.create_workspace(
+        request.cookies.get("hq_session"), request.headers.get("x-csrf-token"), body
+    )
+    return JSONResponse(
+        result,
+        status_code=201,
+        headers={"Location": f"/api/v1/simulator/workspaces/{result['id']}"},
+    )
+
+
+@router.get("/workspaces/{workspace_id}")
+def get_workspace(workspace_id: str, request: Request):
+    check_request_shape(request, set())
+    return request.app.state.simulator.get_workspace(
+        request.cookies.get("hq_session"), workspace_id
+    )

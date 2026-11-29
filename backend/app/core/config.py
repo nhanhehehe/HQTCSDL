@@ -92,6 +92,35 @@ class Settings(BaseSettings):
     monitoring_shutdown_timeout_seconds: int = 30
     monitoring_command_timeout_seconds: int = 15
     monitoring_lock_timeout_ms: int = 5000
+    simulator_enabled: bool = False
+    simulator_expect_database: str | None = None
+    simulator_ingestion_base_url: str = "http://127.0.0.1:8000"
+
+    @field_validator("simulator_expect_database")
+    @classmethod
+    def valid_simulator_database(cls, value: str | None) -> str | None:
+        if value is not None and not re.fullmatch(r"[A-Za-z0-9_]{1,128}", value):
+            raise ValueError("HQ_SIMULATOR_EXPECT_DATABASE must be a database name")
+        return value
+
+    @field_validator("simulator_ingestion_base_url")
+    @classmethod
+    def simulator_loopback_only(cls, value: str) -> str:
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme != "http"
+            or parsed.hostname not in {"127.0.0.1", "::1"}
+            or parsed.port is None
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path not in {"", "/"}
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("HQ_SIMULATOR_INGESTION_BASE_URL must be HTTP loopback with a port")
+        return value.rstrip("/")
 
     @field_validator("ingestion_max_body_bytes")
     @classmethod
