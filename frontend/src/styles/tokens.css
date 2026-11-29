@@ -1,36 +1,58 @@
 :root {
   /* Brand */
-  --color-primary: #28573e;
-  --color-primary-hover: #1e4430;
-  --color-primary-soft: #e6f0ea;
+  --color-primary: #1f5c3f;
+  --color-primary-hover: #174931;
+  --color-primary-soft: #e4f3ea;
+
+  /* Deep Pine Sidebar & Hero */
+  --sidebar-bg: #0f241c;
+  --sidebar-bg-deep: #0b1b15;
+  --sidebar-bg-elevated: #163429;
+  --sidebar-border: rgba(255, 255, 255, 0.09);
+  --sidebar-text: #d9eae2;
+  --sidebar-text-muted: #8cb29f;
+  --sidebar-accent: #34d399;
+  --sidebar-active-bg: rgba(52, 211, 153, 0.16);
 
   /* Surface & Neutrals */
-  --color-bg: #f4f7f3;
+  --color-bg: #edf3ef;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8faf8;
-  --color-border: #dce6dc;
-  --color-border-strong: #7e9587;
+  --color-surface-subtle: #f5f9f6;
+  --color-border: #d7e4dc;
+  --color-border-strong: #b6cabf;
 
   /* Typography */
-  --color-text: #18362b;
-  --color-text-muted: #53665c;
+  --color-text: #143025;
+  --color-text-muted: #4b6357;
 
   /* Accessibility Focus */
-  --color-focus: #b58925;
+  --color-focus: #d97706;
 
   /* Semantic Status (independent dimensions) */
-  --color-ok-fg: #1b5e3a;
-  --color-ok-bg: #e6f4ec;
-  --color-warn-fg: #8a5300;
-  --color-warn-bg: #fef3dc;
-  --color-err-fg: #a61b1b;
-  --color-err-bg: #fdeaea;
+  --color-ok-fg: #15623a;
+  --color-ok-bg: #e5f5ec;
+  --color-warn-fg: #92400e;
+  --color-warn-bg: #fef3c7;
+  --color-err-fg: #b91c1c;
+  --color-err-bg: #fee2e2;
   --color-neutral-fg: #475569;
   --color-neutral-bg: #eef2f6;
 
+  /* Sensor Metric Accents */
+  --metric-temp: #d9532f;
+  --metric-temp-bg: #fff1ec;
+  --metric-humid: #0284c7;
+  --metric-humid-bg: #ecf7fe;
+  --metric-press: #4f46e5;
+  --metric-press-bg: #eef0ff;
+  --metric-light: #d97706;
+  --metric-light-bg: #fef7e6;
+  --metric-soil: #15803d;
+  --metric-soil-bg: #e9f8ee;
+
   /* Fonts */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* Spacing scale (4px step) */
   --space-1: 4px;
@@ -42,15 +64,16 @@
   --space-8: 32px;
 
   /* Radii & Shadows */
-  --radius-sm: 6px;
-  --radius-md: 12px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
   --radius-pill: 999px;
-  --shadow-sm: 0 1px 2px rgba(24, 54, 43, 0.06);
-  --shadow-lg: 0 12px 32px rgba(24, 54, 43, 0.16);
+  --shadow-sm: 0 1px 2px rgba(15, 36, 28, 0.05), 0 4px 12px rgba(15, 36, 28, 0.04);
+  --shadow-md: 0 6px 20px rgba(15, 36, 28, 0.08), 0 1px 3px rgba(15, 36, 28, 0.05);
+  --shadow-lg: 0 18px 44px rgba(15, 36, 28, 0.2);
 
   /* Layout Dimensions & Layers */
-  --sidebar-width: 240px;
-  --topbar-height: 56px;
+  --sidebar-width: 256px;
+  --topbar-height: 62px;
   --z-topbar: 20;
   --z-sidebar: 30;
   --z-backdrop: 40;
