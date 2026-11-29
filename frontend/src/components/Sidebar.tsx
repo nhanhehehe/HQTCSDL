@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import { NAV_GROUPS } from '../app/navigation'
 import { FoundationStatus } from '../features/foundation/FoundationStatus'
+import { BrandLeafIcon, NavIcon } from './Icons'
 
 export function Sidebar({
   mobileOpen,
@@ -18,7 +19,15 @@ export function Sidebar({
       />
       <aside className={`app-sidebar${mobileOpen ? ' open' : ''}`} aria-label="Menu điều hướng">
         <div className="sidebar-brand">
-          <span className="sidebar-brand-title">HQTCSDL · IoT</span>
+          <div className="sidebar-brand-group">
+            <span className="sidebar-brand-mark" aria-hidden="true">
+              <BrandLeafIcon size={20} />
+            </span>
+            <div>
+              <span className="sidebar-brand-title">HQTCSDL</span>
+              <span className="sidebar-brand-sub">IoT Nông trại</span>
+            </div>
+          </div>
           <button
             type="button"
             className="btn-ghost btn-sm sidebar-mobile-toggle"
@@ -41,7 +50,10 @@ export function Sidebar({
                       className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
                       onClick={onCloseMobile}
                     >
-                      <span>{item.label}</span>
+                      <span className="sidebar-link-main">
+                        <NavIcon path={item.path} size={17} />
+                        <span>{item.label}</span>
+                      </span>
                       <span
                         className={
                           item.stage === 'G1' || item.stage === 'G3'
