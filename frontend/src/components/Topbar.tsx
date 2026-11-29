@@ -8,6 +8,12 @@ function formatSessionExpiry(iso: string): string {
   return new Date(iso).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
 }
 
+function getInitials(username: string): string {
+  const clean = username.trim()
+  if (!clean) return 'AD'
+  return clean.slice(0, 2).toUpperCase()
+}
+
 export function Topbar({
   mobileNavOpen,
   onToggleMobileNav,
@@ -41,8 +47,11 @@ export function Topbar({
       {session && (
         <div className="topbar-right">
           <div className="session-meta">
+            <span className="session-avatar" aria-hidden="true">
+              {getInitials(session.admin.username)}
+            </span>
             <strong>{session.admin.username}</strong>
-            <small className="tabular" title="Hết hạn phiên (UTC+07:00)">
+            <small className="tabular muted" title="Hết hạn phiên (UTC+07:00)">
               Hết hạn: {formatSessionExpiry(session.expires_at)}
             </small>
             <StatusBadge
