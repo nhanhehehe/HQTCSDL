@@ -2,18 +2,24 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ApiError, getJson, mutationHeaders, requestJson } from '../../api/client'
-import { PageHeader } from '../../components/PageHeader'
+import { ExternalIcon } from '../../components/Icons'
 import { StateBanner } from '../../components/StateBanner'
 import type { FarmView } from '../areas/types'
 import { useAuth } from '../auth/AuthProvider'
 import { QueueView } from './QueueView'
 import { RecordComposer } from './RecordComposer'
-import { SendPanel } from './SendPanel'
 import { ScenarioGuide } from './ScenarioGuide'
+import { SendPanel } from './SendPanel'
 import { TimingPanel } from './TimingPanel'
 import type { SimulatorCapabilities, WorkspaceDetail, WorkspaceSummary } from './types'
 
-type Gateway = { id: string; gateway_id: string; name: string; farm: { id: string }; nodes: { id: string; device_id: string; name: string }[] }
+type Gateway = {
+  id: string
+  gateway_id: string
+  name: string
+  farm: { id: string }
+  nodes: { id: string; device_id: string; name: string }[]
+}
 type Page<T> = { items: T[]; next_cursor: string | null }
 
 async function loadFarms(signal: AbortSignal): Promise<FarmView[]> {
@@ -55,6 +61,23 @@ const unavailableReason: Record<SimulatorCapabilities['reason'], string> = {
   SCHEMA_MISMATCH: 'Schema DB test chưa đúng revision hỗ trợ.',
 }
 
+function workerPillClass(status: SimulatorCapabilities['monitoring']): string {
+  if (status === 'running') return 'sim-hero-pill sim-hero-pill-ok'
+  if (status === 'starting') return 'sim-hero-pill sim-hero-pill-warn'
+  if (status === 'disabled') return 'sim-hero-pill'
+  return 'sim-hero-pill sim-hero-pill-err'
+}
+
+const quickVerifyLinks = [
+  { href: '/dashboard', label: 'Dashboard' },
+  { href: '/measurements', label: 'Dữ liệu đo' },
+  { href: '/monitoring', label: 'Giám sát' },
+  { href: '/alerts', label: 'Cảnh báo' },
+  { href: '/reports', label: 'Báo cáo' },
+  { href: '/devices', label: 'Thiết bị & Khóa' },
+  { href: '/areas', label: 'Farm & Zone' },
+]
+
 export function SimulatorPage() {
   const auth = useAuth()
   const csrf = auth.session?.csrf_token
@@ -69,6 +92,7 @@ export function SimulatorPage() {
   workspaceIdRef.current = workspaceId
   const [workspace, setWorkspace] = useState<WorkspaceDetail | null>(null)
   const [name, setName] = useState('')
+  const [showCreateForm, setShowCreateForm] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -134,6 +158,7 @@ export function SimulatorPage() {
     [workspaces, farmId, gatewayId],
   )
   const selectedGateway = gateways.find(item => item.id === gatewayId)
+  const createFormVisible = showCreateForm || !workspace
 
   async function refreshWorkspace(expectedId: string) {
     const updated = await getJson<WorkspaceDetail>(`/api/v1/simulator/workspaces/${expectedId}`)
@@ -170,6 +195,7 @@ export function SimulatorPage() {
       setWorkspaceId(created.id)
       setWorkspace(created)
       setName('')
+      setShowCreateForm(false)
       setMessage('Đã tạo workspace và lưu trên Backend.')
     } catch (error) {
       setMessage(errorMessage(error))
@@ -178,87 +204,218 @@ export function SimulatorPage() {
     }
   }
 
+  const passCount = workspace ? workspace.checks.filter(item => item.status === 'PASS').length : 0
+  const failCount = workspace ? workspace.checks.filter(item => item.status === 'FAIL').length : 0
+
   return (
-    <div className="stack">
-      <PageHeader eyebrow="Môi trường kiểm thử" title="Gateway Simulator"
-        description="Chọn Gateway và workspace để chạy từng kịch bản đo qua Backend thật." />
+    <div className="sim-page">
+      <header className="sim-hero">
+        <div className="sim-hero-text">
+          <span className="sim-hero-eyebrow">
+            <span className="sim-hero-dot" aria-hidden="true" />
+            <span>Môi trường kiểm thử · Real Ingestion &amp; Worker</span>
+          </span>
+          <h1>Gateway Simulator</h1>
+          <p>Chọn Gateway và workspace để chạy từng bước kịch bản qua API ingestion và worker thật.</p>
+        </div>
+        {capabilities && (
+          <div className="sim-cap-strip" aria-label="Trạng thái kết nối">
+            <span className={capabilities.enabled ? 'sim-hero-pill sim-hero-pill-ok' : 'sim-hero-pill sim-hero-pill-warn'}>
+              DB: {capabilities.database_name ?? 'Chưa xác minh'}
+            </span>
+            <span className={workerPillClass(capabilities.monitoring)}>
+              Worker: {capabilities.monitoring}
+            </span>
+            <span className="sim-hero-pill">
+              Schema: {capabilities.schema_revision ?? '—'} · Gen {capabilities.dataset_generation}
+            </span>
+          </div>
+        )}
+      </header>
 
       {message && <StateBanner tone="info" message={message} />}
-      {loading && <StateBanner message="Đang kiểm tra Simulator và các workspace…" />}
+      {loading && <StateBanner message="Đang kiểm tra Simulator và danh sách workspace…" />}
       {capabilities && !capabilities.enabled && (
         <StateBanner tone="warn" message={unavailableReason[capabilities.reason]} />
       )}
 
-      {capabilities && (
-        <section className="card stack-sm" aria-label="Trạng thái kết nối">
-          <h2>Kết nối</h2>
-          <p>DB runtime: <strong>{capabilities.database_name ?? 'Chưa xác minh'}</strong>
-            {' · '}Schema: {capabilities.schema_revision ?? 'Chưa xác minh'}
-            {' · '}Worker: <strong>{capabilities.monitoring}</strong></p>
-          <p className="muted">Generation: {capabilities.dataset_generation}. Cảnh báo và ngưỡng chỉ được xác nhận sau khi worker xử lý.</p>
+      {capabilities?.enabled && (
+        <section className="card sim-command-card" aria-label="Chọn workspace">
+          <div className="sim-command-row">
+            <label>
+              Farm của Simulator
+              <select name="simulator_farm_id" value={farmId} onChange={event => selectFarm(event.target.value)}>
+                <option value="">Chọn Farm</option>
+                {farms.map(farm => (
+                  <option key={farm.id} value={farm.id}>
+                    {farm.code} · {farm.name}{farm.archived_at ? ' · đã lưu trữ' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Gateway
+              <select
+                name="simulator_gateway_id"
+                value={gatewayId}
+                onChange={event => selectGateway(event.target.value)}
+                disabled={!farmId}
+              >
+                <option value="">Chọn Gateway</option>
+                {farmGateways.map(gateway => (
+                  <option key={gateway.id} value={gateway.id}>
+                    {gateway.gateway_id} · {gateway.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Workspace đã lưu
+              <select
+                name="simulator_workspace_id"
+                value={workspaceId}
+                onChange={event => setWorkspaceId(event.target.value)}
+                disabled={!gatewayId}
+              >
+                <option value="">Chọn workspace</option>
+                {matchingWorkspaces.map(item => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}{item.stale ? ' · generation cũ' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="btn-secondary"
+              aria-expanded={createFormVisible}
+              onClick={() => setShowCreateForm(previous => !previous)}
+            >
+              {createFormVisible && workspace ? 'Đóng tạo mới' : '+ Tạo workspace'}
+            </button>
+          </div>
+
+          {createFormVisible && (
+            <form className="sim-create-form" onSubmit={event => void createWorkspace(event)}>
+              <label>
+                Tên workspace mới
+                <input
+                  name="workspace_name"
+                  value={name}
+                  maxLength={80}
+                  autoComplete="off"
+                  onChange={event => setName(event.target.value)}
+                  placeholder="Ví dụ: Kiểm tra ACK2 lần 1…"
+                />
+              </label>
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={busy || !auth.canWrite() || !farmId || !gatewayId || !name.trim()}
+              >
+                {busy ? 'Đang tạo…' : 'Tạo workspace'}
+              </button>
+            </form>
+          )}
+
+          {workspace && (
+            <div className="sim-workspace-meta">
+              <span>
+                Đang mở: <strong translate="no">{workspace.name}</strong> · Gateway cố định:{' '}
+                <strong className="mono" translate="no">{workspace.gateway_code}</strong> · Đã lưu bền vững trên Backend
+              </span>
+              <span>
+                Bộ chọn này không tự đổi Farm trên Topbar — kiểm tra Farm vận hành khi mở trang đối chiếu.
+              </span>
+            </div>
+          )}
+
+          {workspace?.stale && (
+            <StateBanner
+              tone="warn"
+              message="Generation đã đổi. Workspace này chỉ để xem; hãy tạo workspace mới để gửi."
+            />
+          )}
         </section>
       )}
 
-      {capabilities?.enabled && (
-        <section className="card stack" aria-label="Chọn workspace">
-          <h2>Workspace kiểm thử</h2>
-          <div className="row">
-            <label>Farm của Simulator
-              <select value={farmId} onChange={event => selectFarm(event.target.value)}>
-                <option value="">Chọn Farm</option>
-                {farms.map(farm => <option key={farm.id} value={farm.id}>
-                  {farm.code} · {farm.name}{farm.archived_at ? ' · đã lưu trữ' : ''}
-                </option>)}
-              </select>
-            </label>
-            <label>Gateway
-              <select value={gatewayId} onChange={event => selectGateway(event.target.value)} disabled={!farmId}>
-                <option value="">Chọn Gateway</option>
-                {farmGateways.map(gateway => <option key={gateway.id} value={gateway.id}>{gateway.gateway_id} · {gateway.name}</option>)}
-              </select>
-            </label>
-            <label>Workspace đã lưu
-              <select value={workspaceId} onChange={event => setWorkspaceId(event.target.value)} disabled={!gatewayId}>
-                <option value="">Chọn workspace</option>
-                {matchingWorkspaces.map(item => <option key={item.id} value={item.id}>{item.name}{item.stale ? ' · generation cũ' : ''}</option>)}
-              </select>
-            </label>
-          </div>
-          <form className="row" onSubmit={event => void createWorkspace(event)}>
-            <label>Tên workspace mới
-              <input value={name} maxLength={80} onChange={event => setName(event.target.value)} placeholder="Ví dụ: Kiểm tra ACK2 lần 1" />
-            </label>
-            <button type="submit" className="btn-primary" disabled={busy || !auth.canWrite() || !farmId || !gatewayId || !name.trim()}>
-              {busy ? 'Đang tạo…' : 'Tạo workspace'}
-            </button>
-          </form>
-          {workspace && (
-            <div className="stack-sm">
-              <h3>{workspace.name}</h3>
-              <p>Gateway cố định: <strong>{workspace.gateway_code}</strong>. Pending: {workspace.counts.pending}, cách ly: {workspace.counts.quarantine}, đã release: {workspace.counts.released}.</p>
-              {workspace.stale && <StateBanner tone="warn" message="Generation đã đổi. Workspace này chỉ để xem; hãy tạo workspace mới để gửi." />}
-              <p className="muted">Workspace và queue được lưu trên Backend. Sau khi tải lại hoặc đăng nhập, chọn lại workspace để tiếp tục.</p>
-            </div>
-          )}
-          <p><Link to="/devices">Mở Thiết bị & Khóa</Link> để chuẩn bị Gateway/Node; <Link to="/areas">mở Farm & Zone</Link> để kiểm tra nguồn.</p>
-        </section>
-      )}
       {workspace && selectedGateway && (
         <>
-          <TimingPanel key={`timing-${workspace.id}`} workspace={workspace}
-            monitoring={capabilities?.monitoring ?? 'disabled'}
-            onChanged={() => refreshWorkspace(workspace.id)} />
-          <ScenarioGuide key={`guide-${workspace.id}`} workspace={workspace}
-            onChanged={() => refreshWorkspace(workspace.id)}
-            onPreset={name => setPresetRequest(previous => ({
-              id: (previous?.id ?? 0) + 1, name, workspaceId: workspace.id,
-            }))} />
-          <RecordComposer key={workspace.id} workspace={workspace} nodes={selectedGateway.nodes}
-            onChanged={() => refreshWorkspace(workspace.id)} presetRequest={presetRequest} />
-          <QueueView key={`queue-${workspace.id}`} workspace={workspace}
-            onChanged={() => refreshWorkspace(workspace.id)} />
-          <SendPanel key={`send-${workspace.id}`} workspace={workspace}
-            onChanged={() => refreshWorkspace(workspace.id)} />
+          <section className="card sim-kpi-strip" aria-label="Tóm tắt hàng đợi và liên kết đối chiếu">
+            <div className="sim-kpi-tiles">
+              <div className="sim-kpi-chip sim-kpi-chip-pending">
+                <span className="sim-kpi-chip-label">Pending</span>
+                <strong className="sim-kpi-chip-val">{workspace.counts.pending}</strong>
+              </div>
+              <div className="sim-kpi-chip sim-kpi-chip-quarantine">
+                <span className="sim-kpi-chip-label">Cách ly</span>
+                <strong className="sim-kpi-chip-val">{workspace.counts.quarantine}</strong>
+              </div>
+              <div className="sim-kpi-chip sim-kpi-chip-released">
+                <span className="sim-kpi-chip-label">Đã release</span>
+                <strong className="sim-kpi-chip-val">{workspace.counts.released}</strong>
+              </div>
+              <div className="sim-kpi-chip sim-kpi-chip-checks">
+                <span className="sim-kpi-chip-label">Bước đạt</span>
+                <strong className="sim-kpi-chip-val">
+                  {passCount}{failCount > 0 ? ` (${failCount} lỗi)` : ''}
+                </strong>
+              </div>
+            </div>
+            <nav className="sim-quick-links" aria-label="Màn hình đối chiếu">
+              {quickVerifyLinks.map(link => (
+                <Link
+                  key={link.href}
+                  to={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="sim-link-pill"
+                >
+                  <span>{link.label}</span>
+                  <ExternalIcon size={12} />
+                </Link>
+              ))}
+            </nav>
+          </section>
+
+          <div className="sim-cockpit">
+            <aside className="sim-rail" aria-label="Hướng dẫn kịch bản và mốc thời gian">
+              <ScenarioGuide
+                key={`guide-${workspace.id}`}
+                workspace={workspace}
+                onChanged={() => refreshWorkspace(workspace.id)}
+                onPreset={presetName => setPresetRequest(previous => ({
+                  id: (previous?.id ?? 0) + 1, name: presetName, workspaceId: workspace.id,
+                }))}
+              />
+              <TimingPanel
+                key={`timing-${workspace.id}`}
+                workspace={workspace}
+                monitoring={capabilities?.monitoring ?? 'disabled'}
+                onChanged={() => refreshWorkspace(workspace.id)}
+              />
+            </aside>
+
+            <div className="sim-workbench">
+              <RecordComposer
+                key={workspace.id}
+                workspace={workspace}
+                nodes={selectedGateway.nodes}
+                onChanged={() => refreshWorkspace(workspace.id)}
+                presetRequest={presetRequest}
+              />
+              <SendPanel
+                key={`send-${workspace.id}`}
+                workspace={workspace}
+                onChanged={() => refreshWorkspace(workspace.id)}
+              />
+              <QueueView
+                key={`queue-${workspace.id}`}
+                workspace={workspace}
+                onChanged={() => refreshWorkspace(workspace.id)}
+              />
+            </div>
+          </div>
         </>
       )}
     </div>
