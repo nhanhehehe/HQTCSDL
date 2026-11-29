@@ -639,17 +639,17 @@
 .data-table th,
 .data-table td {
   text-align: left;
-  padding: 10px 12px;
+  padding: 11px 14px;
   border-bottom: 1px solid var(--color-border);
   vertical-align: top;
 }
 
 .data-table th {
-  background: var(--color-surface-subtle);
-  font-size: 0.75rem;
+  background: #f2f7f4;
+  font-size: 0.73rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   color: var(--color-text-muted);
   white-space: nowrap;
 }
@@ -659,11 +659,12 @@
 }
 
 .data-table tbody tr:hover {
-  background: var(--color-surface-subtle);
+  background: #f5faf7;
 }
 
 .data-table tbody tr.selected {
   background: var(--color-primary-soft);
+  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 
 .cursor-pager {
