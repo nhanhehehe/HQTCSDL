@@ -91,8 +91,8 @@ def sql_g4_api_env():
         identity_row = conn.execute(
             text("SELECT DB_NAME(), SUSER_SNAME(), CAST(SYSUTCDATETIME() AS DATETIME2(3))")
         ).one()
-        db_name, _, db_now = identity_row
-        if db_name != expected or "test" not in db_name.lower():
+        db_name, login, db_now = identity_row
+        if db_name != expected or "test" not in db_name.lower() or not login:
             pytest.fail("Refusing writes: expected disposable test DB does not match")
         assert (
             conn.execute(text("SELECT version_num FROM dbo.alembic_version")).scalar_one()

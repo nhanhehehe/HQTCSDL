@@ -410,8 +410,19 @@ BEGIN
     THROW 50002, N'Node/Gateway không tồn tại, đã lưu trữ hoặc không cùng Farm.', 1;
 END;
 
-UPDATE dbo.Node SET gateway_id = @gateway_id WHERE node_id = @node_id;
+UPDATE dbo.Node SET gateway_id = @gateway_id
+WHERE node_id = @node_id AND (gateway_id IS NULL OR gateway_id = @gateway_id);
+IF @@ROWCOUNT <> 1
+BEGIN
+    ROLLBACK TRANSACTION;
+    THROW 50003, N'Node đã ghép Gateway khác hoặc hồ sơ đã thay đổi.', 1;
+END;
 COMMIT TRANSACTION;
+
+SELECT n.device_code, g.gateway_code
+FROM dbo.Node n
+JOIN dbo.Gateway g ON g.gateway_id = n.gateway_id
+WHERE n.node_id = @node_id;
 ```
 
 ### Kiểm thử G2 và chạy Simulator
