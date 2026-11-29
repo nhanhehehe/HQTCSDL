@@ -1,16 +1,114 @@
+import json
 import sys
 from pathlib import Path
 
 import httpx
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from tools.gateway_simulator.ack_validator import validate_batch_response  # noqa: E402
-from tools.gateway_simulator.cli import build_sample_record  # noqa: E402
+from tools.gateway_simulator.cli import build_sample_record, main  # noqa: E402
 from tools.gateway_simulator.client import GatewaySimulatorClient  # noqa: E402
 from tools.gateway_simulator.queue_store import DurableQueueStore  # noqa: E402
+
+
+def test_cli_queue_overrides_and_unknown_time(tmp_path):
+    path = tmp_path / "queue.json"
+    cmd = ["--state", str(path), "enqueue", "--device-id", "N", "--seq"]
+    assert (
+        main(
+            cmd
+            + [
+                "1",
+                "--t-node",
+                "100",
+                "--recv-time",
+                "110",
+                "--metric",
+                "temperature=0",
+                "--metric",
+                "light=READ_ERROR",
+                "--metric",
+                "soilMoisture=INVALID_VALUE",
+            ]
+        )
+        == 0
+    )
+    assert main(cmd + ["2", "--time-status", "UNKNOWN"]) == 0
+    first, second = [entry["record"] for entry in DurableQueueStore(path).pending]
+    assert (first["t_node"], first["recv_time"]) == (100, 110)
+    assert first["measurements"]["temperature"] == {"value": 0, "status": "OK"}
+    assert first["measurements"]["light"] == {"value": None, "status": "READ_ERROR"}
+    assert first["measurements"]["soilMoisture"] == {"value": None, "status": "INVALID_VALUE"}
+    assert second["t_node"] is None
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--metric", "light=NaN"],
+        ["--metric", "light=0.10000000000000000001"],
+        ["--metric", "other=1"],
+        ["--metric", "light=1", "--metric", "light=2"],
+        ["--time-status", "UNKNOWN", "--t-node", "3"],
+    ],
+)
+def test_cli_rejects_ambiguous_overrides(tmp_path, args):
+    path = tmp_path / "queue.json"
+    with pytest.raises(SystemExit, match="2"):
+        main(["--state", str(path), "enqueue", "--device-id", "N", "--seq", "1", *args])
+    assert not path.exists()
+
+
+def test_cli_sync_json_reports_trusted_outcomes_without_response_details(
+    tmp_path, capsys, monkeypatch
+):
+    path = tmp_path / "queue.json"
+    store = DurableQueueStore(path)
+    for seq in range(1, 5):
+        store.enqueue(build_sample_record(device_id="N", boot_id=1, seq=seq))
+    statuses = ["STORED", "REJECTED", "RETRY_LATER", []]
+
+    def handler(_request):
+        return httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "index": index,
+                        "device_id": "N",
+                        "boot_id": 1,
+                        "seq": index + 1,
+                        "status": status,
+                        "ack": index == 0,
+                        "error": {"code": "INVALID_RECORD", "message": "should not be emitted"},
+                    }
+                    for index, status in enumerate(statuses)
+                ]
+            },
+        )
+
+    def client(**kwargs):
+        return GatewaySimulatorClient(**kwargs, transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr("tools.gateway_simulator.cli.GatewaySimulatorClient", client)
+    monkeypatch.setenv("HQ_SIM_API_KEY", "fixture-only")
+    assert main(["--state", str(path), "sync", "--gateway-id", "GW", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert (result["released"], result["quarantined"], result["kept_pending"]) == (1, 1, 2)
+    assert result["records"] == [
+        {"index": 0, "status": "STORED", "action": "RELEASE", "reason": "STORED"},
+        {"index": 1, "status": "REJECTED", "action": "QUARANTINE", "reason": "INVALID_RECORD"},
+        {"index": 2, "status": "RETRY_LATER", "action": "RETRY", "reason": "INVALID_RECORD"},
+        {"index": 3, "status": None, "action": "RETRY", "reason": "INVALID_RESULT_TYPES"},
+    ]
+    assert result["retry_after_seconds"] is None
+    queue = DurableQueueStore(path)
+    assert len(queue.pending) == 2
+    assert len(queue.quarantine) == 1
 
 
 def test_e06_02_full_response_ack2_validation():

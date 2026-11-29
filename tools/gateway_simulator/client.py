@@ -1,9 +1,29 @@
-from dataclasses import dataclass
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-from tools.gateway_simulator.ack_validator import validate_batch_response
+from tools.gateway_simulator.ack_validator import (
+    ACK_FAIL_STATUSES,
+    ACK_SUCCESS_STATUSES,
+    validate_batch_response,
+)
 from tools.gateway_simulator.queue_store import DurableQueueStore
+
+
+@dataclass
+class RecordOutcome:
+    index: int
+    status: str | None
+    action: str
+    reason: str | None
+
+
+def _safe_code(value: Any) -> str | None:
+    if isinstance(value, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", value):
+        return value
+    return None
 
 
 @dataclass
@@ -15,6 +35,7 @@ class SyncStepResult:
     kept_pending: int
     retry_after_seconds: int | None = None
     error_code: str | None = None
+    records: list[RecordOutcome] = field(default_factory=list)
 
 
 class GatewaySimulatorClient:
@@ -41,7 +62,12 @@ class GatewaySimulatorClient:
         self.timeout_seconds = timeout_seconds
         self.transport = transport
 
-    def sync_once(self, *, simulate_lost_response: bool = False) -> SyncStepResult:
+    def sync_once(
+        self,
+        *,
+        simulate_lost_response: bool = False,
+        before_send: Callable[[list[dict[str, Any]]], None] | None = None,
+    ) -> SyncStepResult:
         batch = self.store.select_batch(
             max_batch_size=self.max_batch_size,
             online_ratio=self.online_ratio,
@@ -55,12 +81,17 @@ class GatewaySimulatorClient:
                 kept_pending=0,
             )
 
+        if before_send is not None:
+            before_send(batch)
+
         sent_records = [entry["record"] for entry in batch]
         payload = {"gateway_id": self.gateway_id, "records": sent_records}
         url = f"{self.base_url}/api/v1/ingestion/measurements"
 
         try:
-            with httpx.Client(timeout=self.timeout_seconds, transport=self.transport) as client:
+            with httpx.Client(
+                timeout=self.timeout_seconds, transport=self.transport, trust_env=False
+            ) as client:
                 response = client.post(
                     url,
                     json=payload,
@@ -104,12 +135,24 @@ class GatewaySimulatorClient:
                 )
             outcomes = validate_batch_response(sent_records, body)
             counts = self.store.apply_outcomes(batch, outcomes)
+            records = []
+            for index, outcome in outcomes.items():
+                item = outcome["item"]
+                status = item.get("status") if item is not None else None
+                if not isinstance(status, str) or status not in (
+                    ACK_SUCCESS_STATUSES | ACK_FAIL_STATUSES
+                ):
+                    status = None
+                records.append(
+                    RecordOutcome(index, status, outcome["action"], _safe_code(outcome["reason"]))
+                )
             return SyncStepResult(
                 http_status=200,
                 sent_count=len(batch),
                 released=counts["released"],
                 quarantined=counts["quarantined"],
                 kept_pending=counts["kept_pending"],
+                records=records,
             )
 
         if response.status_code == 413 and self.max_batch_size > 1:
@@ -125,7 +168,7 @@ class GatewaySimulatorClient:
         try:
             err_body = response.json()
             if isinstance(err_body, dict) and isinstance(err_body.get("error"), dict):
-                error_code = err_body["error"].get("code")
+                error_code = _safe_code(err_body["error"].get("code"))
         except ValueError:
             pass
 

@@ -1,14 +1,17 @@
 .app-shell {
   display: flex;
   min-height: 100vh;
-  background: var(--color-bg);
+  background:
+    radial-gradient(ellipse 90% 45% at 60% -10%, rgba(31, 92, 63, 0.08), transparent 65%),
+    var(--color-bg);
 }
 
 .app-sidebar {
   width: var(--sidebar-width);
   flex-shrink: 0;
-  background: var(--color-surface);
-  border-right: 1px solid var(--color-border);
+  background: linear-gradient(180deg, var(--sidebar-bg) 0%, #132e23 100%);
+  color: var(--sidebar-text);
+  border-right: 1px solid var(--sidebar-bg-deep);
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -27,8 +30,11 @@
 .app-topbar {
   height: var(--topbar-height);
   min-height: var(--topbar-height);
-  background: var(--color-surface);
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--color-border);
+  box-shadow: 0 1px 0 var(--color-border), 0 4px 14px rgba(15, 36, 28, 0.04);
   padding: 0 var(--space-6);
   display: flex;
   align-items: center;
@@ -88,7 +94,8 @@
   display: grid;
   place-items: center;
   padding: var(--space-6);
-  background: var(--color-bg);
+  background:
+    radial-gradient(circle at 20% 20%, #1d4a36 0%, #0f241c 55%, #091712 100%);
 }
 
 .login-container {

@@ -198,8 +198,9 @@ Thực hiện [hướng dẫn M1/seed](../database/README.md#ap-m1-va-seed): xá
 và login migration → heads/current → xem SQL → upgrade → kiểm 9 bảng/revision →
 seed SSMS → kiểm chạy lại 1/2/5. Downgrade xóa dữ liệu, chỉ kiểm trên DB test được
 phép bỏ dữ liệu. Source có M1, M2 và [PR-A Farm/Zone](../database/README.md#pr-a--cột-vòng-đời-farmzone)
-(`fee0fa015af7` sau M2); M3 chưa triển khai. PR-A chỉ thêm bốn cột, không chuyển đổi
-manifest hoặc API. [Bằng chứng kiểm thử PR-A](farm-zone-lifecycle-validation.md) tách
+(`fee0fa015af7` sau M2) và [M3](../database/README.md#ap-m3) (`d6b3a5f09c42`).
+PR-A chỉ thêm bốn cột, không chuyển đổi manifest hoặc API.
+[Bằng chứng kiểm thử PR-A](farm-zone-lifecycle-validation.md) tách
 offline tests khỏi upgrade SQL thật và các ca chưa chạy. Không tự áp migration lúc API
 khởi động; không chạy `create_all()` thay versioning.
 
@@ -409,8 +410,19 @@ BEGIN
     THROW 50002, N'Node/Gateway không tồn tại, đã lưu trữ hoặc không cùng Farm.', 1;
 END;
 
-UPDATE dbo.Node SET gateway_id = @gateway_id WHERE node_id = @node_id;
+UPDATE dbo.Node SET gateway_id = @gateway_id
+WHERE node_id = @node_id AND (gateway_id IS NULL OR gateway_id = @gateway_id);
+IF @@ROWCOUNT <> 1
+BEGIN
+    ROLLBACK TRANSACTION;
+    THROW 50003, N'Node đã ghép Gateway khác hoặc hồ sơ đã thay đổi.', 1;
+END;
 COMMIT TRANSACTION;
+
+SELECT n.device_code, g.gateway_code
+FROM dbo.Node n
+JOIN dbo.Gateway g ON g.gateway_id = n.gateway_id
+WHERE n.node_id = @node_id;
 ```
 
 ### Kiểm thử G2 và chạy Simulator
@@ -436,7 +448,7 @@ Nhóm G3 giữ nguyên Alembic head `fee0fa015af7` (không thêm migration hay b
   - `HQ_NODE_TIME_PROFILES`: JSON map theo `device_code` (`{"REPLACE_DEVICE_CODE":{"sampling_interval_seconds":60,"normal_delivery_budget_seconds":30}}`), mặc định `{}`. Node chưa khai báo profile có trạng thái freshness `PROFILE_MISSING` khi đang có số đo `AVAILABLE`.
 - **Hợp đồng dữ liệu G3:**
   - `GET /api/v1/dashboard?farm_id=<id>[&node_id=<id>]` trả `capabilities: { monitoring: false, alerts: false }` và `null` cho các trường G4 (`active_count`, `monitoring`, `evaluation`, `active_alerts`).
-  - `GET /api/v1/nodes/{id}/measurements/current|measurements|measurements/chart` dùng `view_token` + cursor HMAC (`HQ_CURSOR_SECRET`), tách luồng `known` (`t_node` hợp lệ) khỏi `unknown` (`t_node IS NULL`). Backend chart API đã sẵn sàng; phần render thư viện biểu đồ trên FE được hoãn sau G3/G4 (`G3-D05`).
+  - `GET /api/v1/nodes/{id}/measurements/current|measurements|measurements/chart` dùng `view_token` + cursor HMAC (`HQ_CURSOR_SECRET`), tách luồng `known` (`t_node` hợp lệ) khỏi `unknown` (`t_node IS NULL`). Frontend vẽ biểu đồ chuỗi thời gian (`G3-D05`) bằng `echarts/core` (lazy-load), đồng bộ `view_token` với bảng lịch sử, không downsample, ngắt nét tại điểm lỗi `null`, và hỗ trợ chọn `page_size` (`10`/`20`/`50`/`100`/`200`, mặc định `50`).
   - `POST /api/v1/reports/measurements` tạo snapshot thống kê `SNAPSHOT` (loại trừ bản ghi `UNKNOWN`) và cấp `snapshot_token`; `POST /api/v1/reports/measurements/csv` xuất CSV 16 cột (UTF-8 BOM, CRLF, `QUOTE_ALL`, kèm lớp bảo vệ formula injection) theo `snapshot_token` trong `READ COMMITTED`.
   - Lưu ý nếu chạy backend/FE thủ công ở local khi đã cấu hình `HQ_REPORT_SECRET`: trình duyệt cần tải lại tab hoặc đăng nhập lại nếu vừa đổi secret.
 
@@ -462,3 +474,46 @@ Nhóm G3 giữ nguyên Alembic head `fee0fa015af7` (không thêm migration hay b
   Remove-Item Env:HQ_EXPECT_TEST_DATABASE
   ```
 - Giới hạn kiểm chứng: bộ test offline và SQL Server thật không thay cho kiểm tra thủ công trên trình duyệt (điều hướng `/dashboard`, `/measurements`, `/reports`, filter, copy/phân trang, hết phiên) và mở file CSV UTF-8 BOM thực tế trên Excel / Google Sheets / LibreOffice Calc. Xem tổng hợp kết quả tại [g3-query-display-reports-validation.md](g3-query-display-reports-validation.md).
+
+## FL-04 / FL-08 / FL-09 / FL-10 / FL-11 / FL-12 (G4) — Giám sát, Worker nền và Cảnh báo
+
+Nhóm G4 nâng Alembic head lên `e7c4b6a10d53` (sau M3 `d6b3a5f09c42`, xem [database/README.md](../database/README.md#ap-m3)) để bổ sung bảng cảnh báo/audit (`AlertEpisode`, `AlertRevision`, `AlertAcknowledgement`, `AlertReplacement`) và cho phép cấu hình ngưỡng 5 đại lượng với độ phân giải `DECIMAL(9,2)` theo `G4-D03`.
+
+- **Biến môi trường worker nền G4 trong `backend/.env`:**
+  - `HQ_MONITORING_ENABLED`: mặc định `false`. Chỉ bật `true` trên một tiến trình Backend đơn lẻ khi muốn kích hoạt worker đánh giá ngưỡng (`FL-09`) và timeout (`FL-10`); mọi instance khác hoặc worker song song dùng `sp_getapplock` theo session để cô lập quyền thực thi.
+  - `HQ_MONITORING_TICK_SECONDS`: chu kỳ tick worker (giây dương, mặc định `5`).
+  - `HQ_MONITORING_RETRY_SECONDS`: thời gian giãn cách thử lại khi một Node gặp lỗi engine (giây dương, mặc định `15`).
+  - `HQ_MONITORING_SHUTDOWN_TIMEOUT_SECONDS`: thời gian chờ tối đa khi dừng worker gọn lúc shutdown API (giây dương, mặc định `30`).
+  - `HQ_MONITORING_COMMAND_TIMEOUT_SECONDS`: giới hạn timeout truy vấn worker (giây dương, mặc định `15`).
+  - `HQ_MONITORING_LOCK_TIMEOUT_MS`: timeout chờ `sp_getapplock` trên SQL Server (mili-giây dương, mặc định `5000`).
+  - Lưu ý `pyodbc.pooling = False` được cấu hình ở tầng engine để kết nối đóng/đứt giải phóng ngay SPID và session applock trên Windows ODBC/SQL Server.
+- **Tóm tắt hành vi G4 đã triển khai:**
+  - **Quyền tiếp nhận (`FL-04`):** `PATCH /api/v1/nodes/{id}/receiving` và `PATCH /api/v1/gateways/{id}/receiving` khóa và cập nhật `Node` / `Gateway` nguyên tử kèm `expected_row_version`. Khi tắt quyền nhận mới, Backend chặn lưu bản đo mới, đóng `MonitoringPeriod` đang mở (`RECEIVING_DISABLED`) và chuyển trạng thái giám sát sang tạm dừng (`PAUSED`), trong khi episode ngưỡng `OPEN` hiện có được giữ nguyên ở trạng thái tạm dừng cho tới khi bật lại hoặc có bằng chứng phục hồi.
+  - **Cấu hình ngưỡng & timeout (`FL-08`):** `GET/PATCH /api/v1/nodes/{id}/monitoring` hỗ trợ cập nhật riêng hoặc nguyên tử nhóm ngưỡng 5 đại lượng và `timeout_minutes` với optimistic concurrency (`expected_threshold_config_id` / `expected_timeout_config_id`), giữ nguyên chuỗi số thập phân `DECIMAL(9,2)` không qua binary float (`G4-D07`) và chỉ khóa thay đổi `T` khi `PROFILE_MISSING`.
+  - **Đánh giá & đối soát nền (`FL-09`, `FL-10`):** Worker chạy định kỳ trên các Node cần xử lý: hoàn tất `PERIOD_END -> CONFIG -> PERIOD_START -> SAMPLE` tại cùng mốc thời gian, giữ lineage `AlertReplacement` (`SPLIT`/`MERGE`/`REWRITE`/`REPLACED`) kèm snapshot checkpoint khi replay lịch sử, chỉ chốt `completed_generation` và xóa cờ `full_replay_required`/`replay_from_t_node` sau khi cả hai engine đều xong và `desired_generation` còn khớp. `/health/live` phản ánh trạng thái worker qua trường `monitoring` (`disabled|starting|running|lock_unavailable|schema_missing|dead`).
+  - **Truy vấn & xác nhận cảnh báo (`FL-11`, `FL-12`):** `GET /api/v1/alerts` (`farm_id` bắt buộc, không lọc `metric_code`), `GET /api/v1/alerts/{id}` (tra cứu toàn cục cả episode retired, lazy audit theo `audit_kind=revisions|acknowledgements|replacements`, tra cứu exact `acknowledgement_version`), `POST /api/v1/alerts/{id}/acknowledgements`, và `GET /api/v1/dashboard?farm_id=<id>` bật `capabilities: { monitoring: true, alerts: true }` với feed cảnh báo toàn Farm không phụ thuộc Node đang chọn ở cột trái.
+
+### Kiểm thử offline và SQL Server cho G4
+
+- Offline Backend (từ `backend/`):
+  ```powershell
+  uv run ruff check .
+  uv run ruff format --check .
+  uv run pytest -v
+  ```
+- Offline Frontend (từ `frontend/`):
+  ```powershell
+  npm run typecheck
+  npm test
+  npm run build
+  ```
+- SQL Server thật opt-in trên DB test disposable đã lên `e7c4b6a10d53` (từ `backend/`):
+  Tất cả bộ `test_sql_g3.py` và `test_sql_g4_*.py` đọc **duy nhất** `HQ_AUTH_TEST_DATABASE_URL` và đối chiếu tên DB với `HQ_EXPECT_TEST_DATABASE`:
+  ```powershell
+  $env:HQ_RUN_SQL_TESTS = '1'
+  $env:HQ_EXPECT_TEST_DATABASE = 'HQTCSDL_test_ten'
+  uv run pytest tests/test_sql_g4_monitoring.py tests/test_sql_g4_replay.py tests/test_sql_g4_worker.py tests/test_sql_g4_api.py tests/test_sql_g3.py -v
+  Remove-Item Env:HQ_RUN_SQL_TESTS
+  Remove-Item Env:HQ_EXPECT_TEST_DATABASE
+  ```
+- Tổng hợp bằng chứng kiểm chứng và các hạng mục chưa chạy xem tại [g4-monitoring-alerts-validation.md](g4-monitoring-alerts-validation.md).

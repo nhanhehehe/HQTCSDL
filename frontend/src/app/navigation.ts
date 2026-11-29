@@ -1,4 +1,4 @@
-export type StageTag = 'G1' | 'G3' | 'G4' | 'G3/G4'
+export type StageTag = 'G1' | 'G3' | 'G4' | 'G3/G4' | 'SIM'
 
 export type NavGroupId = 'operations' | 'admin'
 
@@ -30,6 +30,7 @@ export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId; title: string; items: R
       { path: '/monitoring', label: 'Giám sát & Ngưỡng', group: 'admin', stage: 'G4', operational: true },
       { path: '/areas', label: 'Farm & Zone', group: 'admin', stage: 'G1', operational: false },
       { path: '/devices', label: 'Thiết bị & Khóa', group: 'admin', stage: 'G1', operational: false },
+      { path: '/simulator', label: 'Gateway Simulator', group: 'admin', stage: 'SIM', operational: false },
     ],
   },
 ]

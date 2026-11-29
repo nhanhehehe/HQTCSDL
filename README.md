@@ -9,13 +9,14 @@ Luồng dữ liệu: **Node cảm biến → Gateway (LoRa) → HTTP API → SQL
 | Nhóm | Chức năng |
 | --- | --- |
 | Xác thực | Đăng nhập/đăng xuất Admin, session cookie HttpOnly và CSRF |
-| Quản trị | Tạo/xem/sửa Farm, Zone, Gateway, Node; archive/restore khu vực; cấp/thu hồi Gateway API key |
+| Quản trị | Tạo/xem/sửa Farm, Zone, Gateway, Node; archive/restore khu vực; bật/tắt quyền tiếp nhận Node/Gateway; cấp/thu hồi Gateway API key |
 | Thu thập | Nhận batch số đo qua `POST /api/v1/ingestion/measurements`; chống trùng, ACK2, retry bằng Gateway Simulator |
-| Dữ liệu | Số đo hiện tại, lịch sử, API chuỗi dữ liệu, độ mới (freshness) |
-| Dashboard | Tổng quan Farm/Node và số đo; **chưa có cảnh báo** |
+| Dữ liệu | Số đo hiện tại, lịch sử, biểu đồ chuỗi thời gian ECharts và độ mới (freshness) |
+| Dashboard | Tổng quan Farm/Node, số đo mới nhất, trạng thái đối soát và cảnh báo hiệu lực toàn Farm |
+| Giám sát & Cảnh báo | Cấu hình ngưỡng 5 đại lượng, timeout, worker nền đối soát/replay, tra cứu & xác nhận cảnh báo kèm lịch sử audit |
 | Báo cáo | Thống kê 5 đại lượng theo khoảng thời gian, xuất CSV theo snapshot |
 
-**Chưa hoàn thành:** cấu hình ngưỡng, worker giám sát/cảnh báo (G4) và thử nghiệm tích hợp phần cứng ESP32/LoRa end-to-end. Màn hình Cảnh báo/Giám sát hiện là placeholder; API chuỗi biểu đồ đã có nhưng giao diện biểu đồ chưa triển khai. Simulator **không thay thế** kiểm thử phần cứng thật.
+Phạm vi nghiệm thu hiện tại dùng **Gateway Simulator → HTTP/ACK2 → SQL Server → web**. Tích hợp phần cứng ESP32/LoRa và sao lưu/phục hồi định kỳ để giai đoạn sau. Đo hiệu năng định lượng thuộc nghiệm thu phát hành.
 
 ## Chạy local trên Windows (PowerShell)
 
@@ -110,7 +111,7 @@ uv run alembic upgrade head
 uv run alembic current
 ```
 
-`alembic current` cần hiển thị `fee0fa015af7` (M1 → M2 → bổ sung vòng đời Farm/Zone). **Backend không tự migrate hay seed khi khởi động.**
+`alembic current` cần hiển thị `e7c4b6a10d53` (M1 → M2 → vòng đời Farm/Zone → bảng cảnh báo/audit → chuẩn ngưỡng 2 chữ số lẻ). **Backend không tự migrate hay seed khi khởi động.**
 
 **Seed nền tảng:** trong SSMS, chọn DB `HQTCSDL_local`, mở file `database/seed_foundation.sql` (ở thư mục repo) và nhấn **Execute/F5**. Trên DB mới, seed tạo **1 Farm** `FARM-01`, **2 Zone** `INDOOR` / `OUTDOOR` và **5 MetricDefinition**; chưa tạo thiết bị, số đo hay Admin.
 
@@ -130,6 +131,8 @@ Nhập mật khẩu và xác nhận khi được hỏi. `--database` chỉ **ki�
 uv run uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000 --workers 1
 ```
 
+Để bật worker đánh giá ngưỡng và timeout chạy nền trên tiến trình đơn này, đặt `HQ_MONITORING_ENABLED=true` trong `backend/.env` trước khi khởi động.
+
 **Terminal 2 — Frontend** (từ thư mục gốc repo):
 
 ```powershell
@@ -146,7 +149,28 @@ npm run dev
 
 Frontend dùng Vite proxy `/api` sang Backend, không cần cấu hình URL FE riêng. Dùng **127.0.0.1**, tránh đổi sang `localhost` khi chưa chỉnh `HQ_WEB_ORIGIN`.
 
+### Web Gateway Simulator trên DB test
+
+Trang `/simulator` dành cho Admin chạy các ca ACK2, retry, ngưỡng, replay, TIMEOUT và CSV theo từng bước. Trang này chỉ mở khi Backend có `HQ_ENV=test`, `HQ_SIMULATOR_ENABLED=true` và `HQ_SIMULATOR_EXPECT_DATABASE` trùng chính xác với `SELECT DB_NAME()` trên kết nối đang chạy. Trên DB local hoặc production, giữ flag tắt. Dùng một Backend worker và đặt URL ingestion nội bộ trùng cổng Backend:
+
+```dotenv
+HQ_ENV=test
+HQ_SIMULATOR_ENABLED=true
+HQ_SIMULATOR_EXPECT_DATABASE=HQTCSDL_test_nhan
+HQ_SIMULATOR_INGESTION_BASE_URL=http://127.0.0.1:8000
+HQ_MONITORING_ENABLED=true
+HQ_DATASET_GENERATION=1
+```
+
+`HQ_DATABASE_URL` và `HQ_MIGRATION_DATABASE_URL` phải cùng trỏ tới DB test đã migrate; cấu hình trên không tự đổi DB. Sau khi đăng nhập, vào `/simulator`, kiểm tên DB, revision và worker, chọn Farm/Gateway rồi tạo workspace. Tạo Node và key tại **Thiết bị & Khóa**; ghép Node–Gateway bằng [mẫu SQL có guard](docs/development.md#mẫu-sql-có-guard-cho-provisioning-kỹ-thuật-nodegateway_id-g2-d04) trên đúng DB test. Key chỉ nhập ở ô gửi của trang, không lưu trong workspace; sau đăng xuất hoặc khởi động lại phải nhập lại.
+
+Mỗi lượt: điền bản nháp đủ năm đại lượng → xác nhận thêm queue → gửi một batch → xem HTTP và ACK2 của **từng item** → đối chiếu trên Dashboard, Dữ liệu đo, Giám sát hoặc Cảnh báo rồi tự đánh dấu Đạt/Lỗi. `STORED` và `ALREADY_EXISTS` có ý nghĩa khác nhau; HTTP 200 riêng lẻ không chứng minh toàn batch đạt. Khi response chưa rõ, tải lại operation và queue trước khi chủ động gửi lại nguyên bản. Workspace, queue, checks, mốc replay và đồng hồ được lưu dưới `backend/.simulator/workspaces/` (Git ignore), gắn với Admin, Gateway và `HQ_DATASET_GENERATION`; đổi Gateway tạo workspace khác.
+
+Hướng dẫn chi tiết từng ca, cách giữ tab Báo cáo để kiểm CSV snapshot, bước archive/restore và lệnh kiểm thử ở [docs/agent/test.md](docs/agent/test.md). [Báo cáo kiểm chứng web](docs/web-simulator-validation.md) ghi rõ ca đã chạy và điều kiện còn thiếu cho SQL/Edge. CLI cũ trong [tools/README.md](tools/README.md) vẫn dùng queue riêng.
+
 ## Tạo dữ liệu demo để thử Dashboard / Report
+
+Để nghiệm thu từ tạo thiết bị đến mất ACK2, quyền nhận, dữ liệu đến trễ, cảnh báo, TIMEOUT và CSV, xem [kịch bản Gateway Simulator](tools/README.md).
 
 ### 6. Đăng ký Gateway, Node và lấy API key
 
@@ -156,49 +180,22 @@ Sau khi đăng nhập web:
 2. Vào **Thiết bị & Khóa → Gateways & API Keys**: tạo Gateway mã **`GW-SIM-01`**, thuộc `FARM-01`; mở chi tiết Gateway và bấm **Cấp khóa mới**. **Sao chép API key** (`hqgw_v1_...`) ngay vì chỉ hiện một lần.
 3. Trong tab **Nodes**, tạo `NODE-SIM-01` tại `INDOOR` và `NODE-SIM-02` tại `OUTDOOR`, đều thuộc Farm trên.
 
-**Liên kết Node–Gateway:** bước này hiện là provisioning kỹ thuật qua SQL, **chưa có nút ghép cặp trên Web**. Trong SSMS, chọn đúng DB local và chạy:
-
-```sql
-USE [HQTCSDL_local];
-GO
-SET XACT_ABORT ON;
-BEGIN TRANSACTION;
-UPDATE n
-SET n.gateway_id = g.gateway_id
-FROM dbo.Node AS n
-JOIN dbo.Zone AS z ON z.zone_id = n.zone_id
-JOIN dbo.Gateway AS g
-    ON g.farm_id = z.farm_id AND g.gateway_code = 'GW-SIM-01'
-WHERE n.device_code IN ('NODE-SIM-01', 'NODE-SIM-02');
-
-IF @@ROWCOUNT <> 2
-BEGIN
-    ROLLBACK TRANSACTION;
-    THROW 50001, N'Phải tạo đủ 2 Node và 1 Gateway cùng Farm trước khi liên kết.', 1;
-END;
-COMMIT TRANSACTION;
-
-SELECT n.device_code, g.gateway_code
-FROM dbo.Node AS n
-LEFT JOIN dbo.Gateway AS g ON g.gateway_id = n.gateway_id
-WHERE n.device_code IN ('NODE-SIM-01', 'NODE-SIM-02');
-```
-
-Kết quả mong đợi: **cả 2 Node** đều liên kết `GW-SIM-01`. Đừng thực hiện provisioning mẫu trên DB có dữ liệu thật.
+**Liên kết Node–Gateway** qua SSMS bằng [mẫu provisioning có kiểm tra DB đích](docs/development.md#mẫu-sql-có-guard-cho-provisioning-kỹ-thuật-nodegateway_id-g2-d04). Chạy riêng cho từng Node trên DB test/local đã chọn, rồi xác nhận cả hai hồ sơ trên web cùng liên kết `GW-SIM-01`.
 
 ### 7. Gửi số đo mẫu bằng Gateway Simulator
 
 **Terminal 3** tại **gốc repo `HQTCSDL/`**, trong khi Backend vẫn chạy. Dán API key vừa cấp vào biến môi trường terminal (không lưu key trong code hoặc commit):
 
 ```powershell
-$env:HQ_SIM_API_KEY = "PASTE_GATEWAY_API_KEY"
-$queue = Join-Path $env:TEMP "hqtcsdl-sim-queue.json"
+$env:HQ_SIM_API_KEY = Read-Host -MaskInput "Gateway API key (PowerShell 7)"
+$queue = Join-Path $env:TEMP ("hqtcsdl-sim-" + [guid]::NewGuid() + ".json")
+$boot = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 
-uv --project backend run python -m tools.gateway_simulator.cli --state $queue enqueue --device-id NODE-SIM-01 --boot-id 1 --seq 1
-uv --project backend run python -m tools.gateway_simulator.cli --state $queue enqueue --device-id NODE-SIM-01 --boot-id 1 --seq 2
-uv --project backend run python -m tools.gateway_simulator.cli --state $queue enqueue --device-id NODE-SIM-02 --boot-id 1 --seq 1
+uv --project backend run python -m tools.gateway_simulator.cli --state $queue enqueue --device-id NODE-SIM-01 --boot-id $boot --seq 1
+uv --project backend run python -m tools.gateway_simulator.cli --state $queue enqueue --device-id NODE-SIM-01 --boot-id $boot --seq 2
+uv --project backend run python -m tools.gateway_simulator.cli --state $queue enqueue --device-id NODE-SIM-02 --boot-id $boot --seq 1
 
-uv --project backend run python -m tools.gateway_simulator.cli --state $queue sync --base-url http://127.0.0.1:8000 --gateway-id GW-SIM-01
+uv --project backend run python -m tools.gateway_simulator.cli --state $queue sync --base-url http://127.0.0.1:8000 --gateway-id GW-SIM-01 --json
 uv --project backend run python -m tools.gateway_simulator.cli --state $queue status
 Remove-Item Env:HQ_SIM_API_KEY
 ```
@@ -211,10 +208,12 @@ Chọn **`FARM-01` trong bộ chọn Farm ở Topbar** (Web không tự chọn F
 
 | Trang | Kiểm tra |
 | --- | --- |
-| **Tổng quan** (`/dashboard`) | Danh sách Node, số đo mới nhất, freshness; chỉ số cảnh báo vẫn “Chờ G4” |
-| **Dữ liệu đo** (`/measurements`) | Chọn Node, xem 5 chỉ số và lịch sử các `seq` đã gửi |
+| **Tổng quan** (`/dashboard`) | Danh sách Node, số đo mới nhất, freshness, trạng thái đối soát và cảnh báo hiệu lực toàn Farm |
+| **Dữ liệu đo** (`/measurements`) | Chọn Node, xem 5 chỉ số, lịch sử các `seq` đã gửi và tab biểu đồ |
+| **Giám sát** (`/monitoring`) | Bật/tắt quyền tiếp nhận, cấu hình ngưỡng 5 đại lượng và timeout theo Node |
+| **Cảnh báo** (`/alerts`) | Xem cảnh báo hiệu lực/lịch sử 24h, mở chi tiết `/alerts/:id`, xác nhận và xem lịch sử audit |
 | **Báo cáo** (`/reports`) | Chọn Node/khoảng thời gian chứa số đo vừa gửi → **Tạo báo cáo** → **Xuất CSV** |
-| **Thiết bị & Khóa** (`/devices`) | Xem hồ sơ Node/Gateway, liên kết Gateway và danh sách credential |
+| **Thiết bị & Khóa** (`/devices`) | Xem hồ sơ Node/Gateway, bật/tắt quyền tiếp nhận, liên kết Gateway và danh sách credential |
 
 Báo cáo mặc định truy vấn dữ liệu theo **giờ đo hợp lệ** (`t_node`). Các số đo tạo bằng Simulator với `time_status=VALID` có thể xuất hiện trong báo cáo; số đo `UNKNOWN` được truy vấn riêng và không đưa vào thống kê này.
 
